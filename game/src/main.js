@@ -3,9 +3,9 @@
 // turns engine events into particles, floaters, banners, toasts and sound.
 // Rules live in engine.js, pixels in render.js.
 
-import { ELEMENTS, RELICS, WARDENS, cardById, shuffle } from './cards.js';
+import { ELEMENTS, RELICS, WARDENS, cardById, draftOffer, seededRandom, shuffle } from './cards.js';
 import { aiNextPlay, beginTurn, canAfford, createMatch, duelScore, playCard } from './engine.js';
-import { SAMPLE_CARDS, burstParticles, renderAll, shakeBar, showBanner, showFloater, showToast } from './render.js';
+import { SAMPLE_CARDS, burstParticles, confetti, renderAll, shakeBar, showBanner, showCutin, showFloater, showToast } from './render.js';
 import { stageShot } from './shots.js';
 import {
   isMuted, soundCardPlayed, soundHeal, soundHit, soundLose, soundRelic, soundShield,
@@ -15,14 +15,37 @@ import {
 const params = new URLSearchParams(location.search);
 const shot = params.get('shot');
 
-let campaign = { stage: 0, difficulty: 'normal', relic: null, score: 0 };
+let campaign = { stage: 0, difficulty: 'normal', relic: null, score: 0, mode: 'campaign', depth: null, deckIds: null, seed: null };
+
+// Meta progression persists locally: XP, keeper level, best endless depth,
+// unlocked themes and quest completions. Never leaves the browser.
+const meta = (() => {
+  try {
+    const saved = JSON.parse(localStorage.getItem('lumen-tide-meta') ?? '{}');
+    return { xp: 0, level: 1, bestEndless: 0, theme: 'harbour', quests: [], ...saved };
+  } catch { return { xp: 0, level: 1, bestEndless: 0, theme: 'harbour', quests: [] }; }
+})();
+function saveMeta() {
+  meta.level = 1 + Math.floor(meta.xp / 100);
+  try { localStorage.setItem('lumen-tide-meta', JSON.stringify(meta)); } catch { /* private mode */ }
+  document.getElementById('stage').dataset.theme = meta.theme;
+}
+function gainXp(amount) {
+  const before = meta.level;
+  meta.xp += amount;
+  saveMeta();
+  if (meta.level > before) showToast(`✦ Keeper level ${meta.level}! New theme may be unlocked.`);
+}
 let match;
 let ui = {
   screen: 'title', busy: false, selectedUid: null, muted: false,
-  sampleCards: SAMPLE_CARDS.map(cardById), campaign, relicChoices: [], achievements: new Set(),
+  sampleCards: SAMPLE_CARDS.map(cardById), campaign, relicChoices: [], achievements: new Set(meta.quests), meta, draft: null, collectionFilter: 'all',
 };
 
 if (shot) {
+  meta.xp = 340; meta.level = 4; meta.bestEndless = 5;
+  meta.quests = ['ward-break', 'combo-3', 'stage-0', 'full-board'];
+  ui.achievements = new Set(meta.quests);
   const staged = stageShot(shot);
   match = staged.match;
   campaign = staged.campaign;
@@ -42,6 +65,7 @@ fitStage();
 
 function render() {
   ui.muted = isMuted();
+  ui.meta = meta;
   ui.campaign = campaign;
   renderAll(match, ui);
   const status = document.getElementById('status');
@@ -68,6 +92,11 @@ function describePlay(side, def, events) {
     if (event.type === 'draw') bits.push(`draw ${event.amount}`);
     if (event.type === 'energy') bits.push(`+${event.amount} energy`);
     if (event.type === 'drain') bits.push('drained');
+    if (event.type === 'summon') bits.push(`${event.name} joins the board`);
+    if (event.type === 'allyDamage') bits.push(`${event.name} strikes for ${event.amount}${event.advantage ? ' (ward break!)' : ''}`);
+    if (event.type === 'allyDown') bits.push(`${event.name} falls`);
+    if (event.type === 'aoe') bits.push(`${event.amount} to all foe allies`);
+    if (event.type === 'rally') bits.push(`allies +${event.amount} attack`);
   }
   return `${who} ${def.name}${bits.length ? ` — ${bits.join(', ')}.` : '.'}`;
 }
@@ -75,7 +104,10 @@ function describePlay(side, def, events) {
 function unlock(id, text) {
   if (ui.achievements.has(id)) return;
   ui.achievements.add(id);
-  showToast(`✦ Achievement — ${text}`);
+  meta.quests = [...ui.achievements];
+  saveMeta();
+  gainXp(25);
+  showToast(`✦ Quest complete — ${text} (+25 XP)`);
 }
 
 function animateEvents(events, element) {
@@ -111,6 +143,18 @@ function animateEvents(events, element) {
     } else if (event.type === 'reflect' && event.amount > 0) {
       showFloater(event.side, `● -${event.amount}`, 'damage');
       shakeBar(event.side);
+    } else if (event.type === 'summon') {
+      showFloater(event.side, `⚔ ${event.name}`, 'combo');
+      burstParticles(event.side, element, 22);
+      soundStatus('combo');
+      if (event.side === 'player' && match.player.board.length >= 4) unlock('full-board', 'Harbour Host: hold 4 allies');
+    } else if (event.type === 'allyDamage' && event.amount > 0) {
+      showFloater(event.side, `⚔ -${event.amount}`, event.advantage ? 'advantage' : 'damage');
+      shakeBar(event.side, event.advantage);
+      burstParticles(event.side, element, 18);
+      soundHit(event.advantage, false);
+    } else if (event.type === 'allyDown') {
+      showFloater(event.side, `✝ ${event.name}`, 'burn');
     } else if (event.type === 'charge') {
       showFloater(event.side, `★ +${event.amount}`, 'combo');
     }
@@ -126,9 +170,16 @@ async function finishIfOver() {
   ui.screen = match.over === 'player' ? 'win' : 'loss';
   if (match.over === 'player') {
     soundWin();
-    burstParticles('foe', 'star', 60);
-    unlock(`stage-${match.stage}`, `${match.foe.name} defeated`);
-  } else soundLose();
+    confetti();
+    gainXp(40 + match.stage * 15 + (match.depth ?? 0) * 10);
+    if (match.depth !== null) {
+      meta.bestEndless = Math.max(meta.bestEndless, match.depth + 1);
+      saveMeta();
+      if (match.depth >= 2) unlock('endless-3', 'Deep Diver: reach endless depth 3');
+    } else {
+      unlock(`stage-${match.stage}`, `${match.foe.name} defeated`);
+    }
+  } else { soundLose(); gainXp(10); }
   render();
   return true;
 }
@@ -137,6 +188,7 @@ async function playFromHand(side, card) {
   const events = playCard(match, side, card);
   match.log = describePlay(side, card.def, events);
   soundCardPlayed(card.def.element);
+  if (card.def.rarity === 'legend') showCutin(card.def);
   render();
   animateEvents(events, card.def.element);
   await wait(side === 'player' ? 430 : 800);
@@ -199,12 +251,12 @@ async function endPlayerTurn() {
 }
 
 function startDuel() {
-  match = createMatch(Math.random, campaign);
+  match = createMatch(campaign.seed ? seededRandom(campaign.seed) : Math.random, campaign);
   ui.screen = 'play';
   ui.busy = false;
   ui.selectedUid = null;
   match.log = `${WARDENS[campaign.stage].intro} ${match.foe.name}'s ${ELEMENTS[match.foe.ward].name} ward breaks to ${breakerOf(match.foe.ward).name} — strike it while it lasts.`;
-  showBanner(`${match.foe.name.toUpperCase()} · STAGE ${campaign.stage + 1}`);
+  showBanner(match.depth !== null ? `${match.foe.name.toUpperCase()} · DEPTH ${match.depth + 1}` : `${match.foe.name.toUpperCase()} · STAGE ${campaign.stage + 1}`);
   soundTurn();
   startAmbient();
   render();
@@ -224,8 +276,9 @@ function advance() {
     return;
   }
   if (ui.screen === 'win') {
+    if (campaign.depth !== null) { campaign.depth += 1; startDuel(); return; }
     if (campaign.stage >= WARDENS.length - 1) {
-      campaign = { stage: 0, difficulty: campaign.difficulty, relic: null, score: 0 };
+      campaign = { stage: 0, difficulty: campaign.difficulty, relic: null, score: 0, mode: 'campaign', depth: null, deckIds: null, seed: null };
       ui.screen = 'title';
       match = createMatch(Math.random, campaign);
       render();
@@ -241,6 +294,42 @@ function advance() {
   }
 }
 
+function startDraft() {
+  ui.draft = { picked: [], offer: draftOffer(Math.random) };
+  ui.screen = 'draft';
+  render();
+}
+
+function draftPick(index) {
+  const def = ui.draft.offer[index];
+  if (!def) return;
+  ui.draft.picked.push(def);
+  soundRelic();
+  if (ui.draft.picked.length >= 15) {
+    campaign = { stage: 0, difficulty: campaign.difficulty, relic: null, score: 0, mode: 'draft', depth: null, deckIds: ui.draft.picked.map((d) => d.id), seed: null };
+    showToast('⚒ Draft deck complete — choose a relic');
+    offerRelics();
+    return;
+  }
+  ui.draft.offer = draftOffer(Math.random);
+  render();
+}
+
+function startEndless() {
+  campaign = { stage: 0, difficulty: campaign.difficulty, relic: campaign.relic, score: 0, mode: 'endless', depth: 0, deckIds: campaign.deckIds, seed: null };
+  if (!campaign.relic) { offerRelics(); return; }
+  startDuel();
+}
+
+function startDaily() {
+  const today = new Date();
+  const seed = today.getFullYear() * 10000 + (today.getMonth() + 1) * 100 + today.getDate();
+  campaign = { stage: seed % 3, difficulty: 'normal', relic: campaign.relic, score: 0, mode: 'daily', depth: null, deckIds: null, seed };
+  showToast(`☀ Daily challenge ${today.toISOString().slice(0, 10)} — same seed for everyone`);
+  if (!campaign.relic) { offerRelics(); return; }
+  startDuel();
+}
+
 document.getElementById('stage').addEventListener('click', (event) => {
   const button = event.target.closest('[data-action]');
   const action = button?.dataset.action;
@@ -253,10 +342,17 @@ document.getElementById('stage').addEventListener('click', (event) => {
     startDuel();
     return;
   }
+  if (action === 'draft') { startDraft(); return; }
+  if (action === 'draft-pick') { draftPick(Number(button.dataset.value)); return; }
+  if (action === 'endless') { startEndless(); return; }
+  if (action === 'daily') { startDaily(); return; }
+  if (action === 'collection') { ui.screen = 'collection'; render(); return; }
+  if (action === 'collection-filter') { ui.collectionFilter = button.dataset.value; render(); return; }
+  if (action === 'theme') { meta.theme = button.dataset.value; saveMeta(); render(); return; }
   if (action === 'end-turn') { endPlayerTurn(); return; }
   if (action === 'mute') { toggleMute(); render(); return; }
   if (action === 'deck') { if (ui.screen === 'play') { ui.screen = 'deck'; render(); } return; }
-  if (action === 'close-help') { ui.screen = match.over ? (match.over === 'player' ? 'win' : 'loss') : 'play'; render(); return; }
+  if (action === 'close-help') { ui.screen = ui.screen === 'collection' ? 'title' : match.over ? (match.over === 'player' ? 'win' : 'loss') : 'play'; render(); return; }
   const cardEl = event.target.closest('.player-hand .card[data-uid]');
   if (cardEl) {
     const card = match.player.hand.find((c) => c.uid === Number(cardEl.dataset.uid));
@@ -298,6 +394,11 @@ addEventListener('keydown', (event) => {
     render();
     return;
   }
+  if (ui.screen === 'draft') {
+    const index = Number(event.key) - 1;
+    if (index >= 0 && index < 3) draftPick(index);
+    return;
+  }
   if (ui.screen === 'relic') {
     const index = Number(event.key) - 1;
     if (index >= 0 && index < ui.relicChoices.length) {
@@ -316,4 +417,5 @@ addEventListener('keydown', (event) => {
   if (index >= 0 && index < match.player.hand.length) playerPlays(match.player.hand[index]);
 });
 
+saveMeta();
 render();

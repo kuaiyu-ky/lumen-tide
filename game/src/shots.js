@@ -24,7 +24,10 @@ function stagedMatch() {
   match.player.charge = 4;
   match.player.comboElement = 'ember';
   match.player.comboCount = 2;
-  match.player.hand = handOf(['spark-bolt', 'wildfire', 'bloodbriar', 'nova-shard', 'echo-of-dawn', 'guiding-star']);
+  match.player.hand = handOf(['spark-bolt', 'solar-flare', 'bloodbriar', 'astral-dragon', 'echo-of-dawn', 'guiding-star']);
+  const ally = (id, atk, hp, extra = {}) => ({ uid: (shotUid += 1), def: cardById(id), atk, hp, maxHp: cardById(id).hp, taunt: !!cardById(id).taunt, sick: false, ...extra });
+  match.player.board = [ally('flame-knight', 4, 3), ally('briar-bear', 4, 5), ally('star-wisp', 2, 2)];
+  match.foe.board = [ally('pyre-golem', 3, 6), ally('tide-serpent', 3, 2), ally('thorn-sprite', 2, 1)];
   match.foe.life = 13;
   match.foe.shield = 2;
   match.foe.ward = 'thorn';
@@ -41,7 +44,7 @@ function stagedMatch() {
     { def: cardById('cinder-fan'), by: 'player', round: 5 },
   ];
   match.stats = { played: 11, damage: 34, wardBreaks: 3, maxCombo: 3, healed: 6 };
-  match.log = 'Combo ×2! Kael burns and festers with poison. Spark Bolt breaks his Thorn ward — charged +4, combo +1, ward +4.';
+  match.log = 'Combo ×2! Allies hold the board; Spark Bolt breaks the Thorn ward.';
   return { match, campaign };
 }
 

@@ -3,11 +3,12 @@
 // relics that bend one rule, and an AI that scales with warden and difficulty.
 // Pure state transitions; rendering lives in render.js, timing in main.js.
 
-import { WARD_RING, WARDENS, beatsWard, buildDeck, shuffle } from './cards.js';
+import { WARD_RING, WARDENS, beatsWard, buildDeck, buildDeckFrom, endlessWarden, shuffle } from './cards.js';
 
 export const MAX_LIFE = 20;
 export const MAX_SHIELD = 14;
 export const HAND_LIMIT = 8;
+export const BOARD_LIMIT = 5;
 export const ADVANTAGE_BONUS = 2;
 
 function makeDuelist(name, title, glyph, element, maxLife, random) {
@@ -18,7 +19,7 @@ function makeDuelist(name, title, glyph, element, maxLife, random) {
     ward: 'tide',
     burn: 0, burnTurns: 0, poison: 0, reflect: 0, charge: 0,
     comboElement: null, comboCount: 0,
-    deck: buildDeck(random), hand: [], discard: [],
+    deck: buildDeck(random), hand: [], discard: [], board: [],
   };
 }
 
@@ -28,12 +29,16 @@ function makeDuelist(name, title, glyph, element, maxLife, random) {
  */
 export function createMatch(random = Math.random, opts = {}) {
   const stage = opts.stage ?? 0;
-  const warden = WARDENS[stage];
+  const depth = opts.depth ?? null;
+  const warden = depth === null ? WARDENS[stage] : endlessWarden(depth);
   const relic = opts.relic ?? null;
   const playerLife = MAX_LIFE + (relic?.id === 'lantern-heart' ? 4 : 0);
   const match = {
     random,
     stage,
+    depth,
+    warden,
+    mode: opts.mode ?? 'campaign',
     difficulty: opts.difficulty ?? 'normal',
     relic,
     score: opts.score ?? 0,
@@ -49,6 +54,7 @@ export function createMatch(random = Math.random, opts = {}) {
     foe: makeDuelist(warden.name, warden.title, warden.glyph, warden.element, warden.life, random),
   };
   match.foe.ward = 'thorn';
+  if (opts.deckIds?.length) match.player.deck = buildDeckFrom(opts.deckIds, random);
   if (relic?.id === 'thorn-crown') { match.player.shield = 6; match.player.reflect = 2; }
   drawCards(match, match.player, 5);
   drawCards(match, match.foe, 5);
@@ -182,6 +188,25 @@ export function playCard(match, side, card, { free = false } = {}) {
       hurt(match, actor, bounce, events, 'reflect');
     }
   }
+  if (def.kind === 'summon') {
+    if (actor.board.length < BOARD_LIMIT) {
+      const ally = { uid: card.uid, def, atk: def.power, hp: def.hp, maxHp: def.hp, taunt: !!def.taunt, sick: true };
+      actor.board.push(ally);
+      events.push({ type: 'summon', side, amount: def.power, name: def.name });
+      if (side === 'player') match.score += 15;
+      if (def.id === 'cinder-fox') allyAttack(match, side, ally, events);
+    } else {
+      events.push({ type: 'boardFull', side, amount: 0 });
+    }
+  }
+  if (def.aoe) {
+    for (const ally of [...defender.board]) damageAlly(match, defender, ally, def.aoe, events);
+    events.push({ type: 'aoe', side: sideOf(match, defender), amount: def.aoe });
+  }
+  if (def.rally) {
+    for (const ally of actor.board) ally.atk += def.rally;
+    events.push({ type: 'rally', side, amount: def.rally });
+  }
   const shieldGain = def.kind === 'guard' ? def.power : (def.shield ?? 0);
   if (shieldGain > 0) {
     const before = actor.shield;
@@ -239,6 +264,45 @@ export function playCard(match, side, card, { free = false } = {}) {
   return events;
 }
 
+/** Tribe synergy: an ally with a same-element friend strikes for +1. */
+export function allyAttackValue(duelist, ally) {
+  const kin = duelist.board.some((a) => a !== ally && a.def.element === ally.def.element);
+  return ally.atk + (kin ? 1 : 0);
+}
+
+function damageAlly(match, owner, ally, amount, events) {
+  ally.hp -= amount;
+  events.push({ type: 'allyHit', side: sideOf(match, owner), amount, name: ally.def.name });
+  if (ally.hp <= 0) {
+    owner.board = owner.board.filter((a) => a !== ally);
+    events.push({ type: 'allyDown', side: sideOf(match, owner), amount: 0, name: ally.def.name });
+    if (owner === match.foe) match.score += 20;
+  }
+}
+
+/** One ally strikes: taunt allies intercept, otherwise the hero takes it
+ *  (ward-break bonus applies when the ally's element beats the ward). */
+export function allyAttack(match, side, ally, events) {
+  const actor = match[side];
+  const defender = other(match, side);
+  const dmg = allyAttackValue(actor, ally);
+  const taunt = defender.board.find((a) => a.taunt);
+  if (taunt) {
+    events.push({ type: 'allyStrike', side, amount: dmg, name: ally.def.name, target: taunt.def.name });
+    damageAlly(match, defender, taunt, dmg, events);
+    if (ally.hp > 0) damageAlly(match, actor, ally, taunt.atk, events);
+  } else {
+    const advantage = beatsWard(ally.def.element, defender.ward);
+    const raw = dmg + (advantage ? advantageBonus(match, side) : 0);
+    const through = hurt(match, defender, raw, events, 'allyDamage');
+    const ev = events[events.length - 1];
+    Object.assign(ev, { raw, advantage, name: ally.def.name });
+    if (side === 'player') { match.stats.damage += through; match.score += through * 10; }
+  }
+  if (defender.life <= 0) match.over = side;
+  else if (actor.life <= 0) match.over = sideOf(match, defender);
+}
+
 /**
  * Start `side`'s turn: status ticks, energy refill, ward rotation, draw.
  * Returns tick events for animation.
@@ -264,6 +328,15 @@ export function beginTurn(match, side, { opening = false } = {}) {
       duelist.life = Math.min(duelist.maxLife, duelist.life + 2);
       events.push({ type: 'heal', side, amount: duelist.life - before });
     }
+  }
+  if (!opening && duelist.life > 0) {
+    for (const ally of [...duelist.board]) {
+      if (match.over) break;
+      if (ally.sick) { ally.sick = false; continue; }
+      allyAttack(match, side, ally, events);
+    }
+    if (duelist.life <= 0) { match.over = sideOf(match, other(match, side)); return events; }
+    if (other(match, side).life <= 0) { match.over = side; return events; }
   }
   if (side === 'player' && !opening) match.round += 1;
   duelist.energyCap = Math.min(7, 2 + match.round);
@@ -294,7 +367,7 @@ export function duelScore(match) {
 export function aiCardScore(match, def) {
   const foe = match.foe;
   const player = match.player;
-  const skill = WARDENS[match.stage].ai + (match.difficulty === 'hard' ? 1 : match.difficulty === 'easy' ? -1 : 0);
+  const skill = (match.warden?.ai ?? WARDENS[match.stage].ai) + (match.difficulty === 'hard' ? 1 : match.difficulty === 'easy' ? -1 : 0);
   let score = 0;
   if (def.kind === 'strike') {
     const damage = strikeDamage(match, 'foe', def);
@@ -318,6 +391,9 @@ export function aiCardScore(match, def) {
   if (def.charge) score += def.charge * 1.1;
   if (def.cleanse && (foe.poison > 0 || foe.burn > 0)) score += 6;
   if (def.copyLast) score += match.lastDef && !match.lastDef.copyLast ? 7 : -3;
+  if (def.kind === 'summon') score += def.power * 1.9 + def.hp * 1.1 + (def.taunt ? 3 : 0) + foe.board.length * 0.6;
+  if (def.aoe) score += player.board.length * def.aoe * 1.6;
+  if (def.rally) score += foe.board.length * def.rally * 1.8;
   if (def.draw) score += def.draw * 2.5;
   if (def.energy) score += def.energy * 2;
   // Combo: same element as last card this turn is free damage.
@@ -335,7 +411,7 @@ export function aiCardScore(match, def) {
 
 /** The AI's next play, or null when the warden is done for the turn. */
 export function aiNextPlay(match) {
-  const playable = match.foe.hand.filter((card) => canAfford(match.foe, card.def));
+  const playable = match.foe.hand.filter((card) => canAfford(match.foe, card.def) && !(card.def.kind === 'summon' && match.foe.board.length >= BOARD_LIMIT));
   if (playable.length === 0) return null;
   playable.sort((a, b) => aiCardScore(match, b.def) - aiCardScore(match, a.def));
   const best = playable[0];

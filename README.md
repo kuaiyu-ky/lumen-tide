@@ -13,13 +13,23 @@ your score rising across all three duels.
 Every duelist carries a rotating elemental **ward**: Ember burns Thorn,
 Thorn drinks Tide, Tide quenches Ember, and striking a ward with the element
 that beats it deals bonus damage. Star cards stand outside the ring and
-pierce shields. On top of the ring sit **32 cards** in four rarities with
+pierce shields. On top of the ring sit **46 cards** in four rarities with
 burn, poison, freeze, reflect, lifesteal, discard, echo-copy and charge-up
 mechanics, an **element combo** system (chain same-element cards for bonus
-damage), six rule-bending **relics**, three **difficulties**, enraging
-wardens at low life, a duel log, deck viewer, achievements, particle
-effects, holographic tilting cards and a synthesised WebAudio soundscape
-with an ambient harbour pad.
+damage), and a **battlefield of summoned allies** — twelve minions with
+attack/health, Taunt interception, Rush, tribe synergy and board-wide
+spells — that strike every turn on both sides.
+
+Modes: the three-warden **campaign**, a **draft mode** (build a 15-card
+deck from 1-of-3 offers with a live mana curve), **endless mode** with
+scaling wardens and a best-depth record, and a **daily seeded challenge**.
+Around the duels: a 46-card **collection gallery** with rarity filters and
+keyword glossary tooltips, six rule-bending **relics**, three
+**difficulties**, enraging wardens, legend finisher cut-ins, victory
+confetti, a quest panel, and persistent meta progression — Keeper XP and
+levels, unlockable harbour themes — stored locally. Particle effects,
+holographic tilting cards and a synthesised WebAudio soundscape with an
+ambient harbour pad finish the table.
 
 ## Play
 

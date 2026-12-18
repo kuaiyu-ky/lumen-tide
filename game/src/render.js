@@ -4,7 +4,7 @@
 // tutorial / win / loss overlays. Card art is inline SVG per element and
 // rarity, so the game ships no image files at all.
 
-import { CARD_LIBRARY, DIFFICULTIES, ELEMENTS, RELICS, WARDENS, WARD_RING, beatsWard } from './cards.js';
+import { ACHIEVEMENTS, CARD_LIBRARY, DIFFICULTIES, ELEMENTS, KEYWORDS, RELICS, THEMES, WARDENS, WARD_RING, beatsWard } from './cards.js';
 import { advantageBonus, canAfford, duelScore, strikeDamage } from './engine.js';
 
 const $ = (id) => document.getElementById(id);
@@ -57,8 +57,19 @@ export function elementArt(def) {
   </svg>`;
 }
 
+function keywordTips(def) {
+  const tips = [];
+  if (def.kind === 'summon') tips.push(`Ally: ${KEYWORDS.Ally}`);
+  if (def.taunt) tips.push(`Taunt: ${KEYWORDS.Taunt}`);
+  if (def.id === 'cinder-fox') tips.push(`Rush: ${KEYWORDS.Rush}`);
+  for (const [field, word] of [['burn','Burn'],['poison','Poison'],['freeze','Freeze'],['reflect','Reflect'],['charge','Charge'],['pierce','Pierce']]) {
+    if (def[field]) tips.push(`${word}: ${KEYWORDS[word]}`);
+  }
+  return tips.join(' ');
+}
+
 function kindLabel(def) {
-  return { strike: 'STRIKE', guard: 'GUARD', mend: 'MEND', trick: 'TRICK' }[def.kind];
+  return { strike: 'STRIKE', guard: 'GUARD', mend: 'MEND', trick: 'TRICK', summon: 'ALLY' }[def.kind];
 }
 
 const RARITY_GEMS = { common: '○', rare: '◆', epic: '✦', legend: '★' };
@@ -67,9 +78,11 @@ const RARITY_GEMS = { common: '○', rare: '◆', epic: '✦', legend: '★' };
 export function cardFace(def, { uid = '', playable = false, selected = false, advantage = false, bonusDamage = 0, keyHint = '', tilt = false } = {}) {
   const el = ELEMENTS[def.element];
   const power = def.kind === 'strike' ? def.power + bonusDamage : def.power;
-  const powerBadge = def.power > 0
-    ? `<div class="power-badge" title="${kindLabel(def)} power">${power}${bonusDamage ? `<span class="bonus">+${bonusDamage}</span>` : ''}</div>`
-    : '';
+  const powerBadge = def.kind === 'summon'
+    ? `<div class="power-badge ally-stats" title="Attack / Health">⚔${def.power} ♥${def.hp}</div>`
+    : def.power > 0
+      ? `<div class="power-badge" title="${kindLabel(def)} power">${power}${bonusDamage ? `<span class="bonus">+${bonusDamage}</span>` : ''}</div>`
+      : '';
   return `<article class="card element-${def.element} rarity-${def.rarity}${playable ? ' playable' : ''}${selected ? ' selected' : ''}${advantage ? ' advantage' : ''}${tilt ? ' tilt' : ''}"
       ${uid ? `data-uid="${uid}" tabindex="0" role="button"` : ''}
       aria-label="${esc(def.name)}, ${el.name}, ${def.rarity}, cost ${def.cost}. ${esc(def.text)}">
@@ -79,7 +92,7 @@ export function cardFace(def, { uid = '', playable = false, selected = false, ad
     <div class="card-name">${esc(def.name)}</div>
     <div class="card-art">${elementArt(def)}${powerBadge}</div>
     <div class="card-kind"><span class="glyph">${el.glyph}</span> ${el.name} · ${kindLabel(def)}${advantage ? ' · <b>WARD BREAK</b>' : ''}</div>
-    <p class="card-text">${esc(def.text)}</p>
+    <p class="card-text" title="${esc(keywordTips(def))}">${esc(def.text)}</p>
     <p class="card-flavour">${esc(def.flavour)}</p>
     ${keyHint ? `<div class="key-hint">${keyHint}</div>` : ''}
   </article>`;
@@ -170,6 +183,27 @@ function renderHands(match, ui) {
   }).join('');
 }
 
+function allyToken(match, side, ally) {
+  const el = ELEMENTS[ally.def.element];
+  const kin = match[side].board.some((a) => a !== ally && a.def.element === ally.def.element);
+  const atk = ally.atk + (kin ? 1 : 0);
+  return `<div class="ally element-${ally.def.element} rarity-${ally.def.rarity}${ally.taunt ? ' taunt' : ''}${ally.sick ? ' sick' : ''}"
+      title="${esc(ally.def.name)} — ${esc(ally.def.text)}${kin ? ' Tribe synergy +1 attack.' : ''}">
+    <div class="ally-art">${elementArt(ally.def)}</div>
+    <div class="ally-name">${el.glyph} ${esc(ally.def.name)}</div>
+    <div class="ally-stats-row"><span class="ally-atk">⚔ ${atk}${kin ? '<small>+1</small>' : ''}</span>
+    ${ally.taunt ? '<span class="ally-tag">TAUNT</span>' : ''}${ally.sick ? '<span class="ally-tag sick-tag">SUMMONED</span>' : ''}
+    <span class="ally-hp${ally.hp < ally.maxHp ? ' hurt' : ''}">♥ ${ally.hp}</span></div>
+  </div>`;
+}
+
+function boardRow(match, side) {
+  const board = match[side].board;
+  const label = side === 'foe' ? `${esc(match.foe.name.toUpperCase())} ALLIES` : 'YOUR ALLIES';
+  const empty = Array.from({ length: Math.max(0, 5 - board.length) }, () => '<div class="ally-slot"></div>').join('');
+  return `<div class="board-label">${label} · ${board.length}/5</div><div class="board-row">${board.map((a) => allyToken(match, side, a)).join('')}${empty}</div>`;
+}
+
 function renderCentre(match) {
   const tracker = WARD_RING.map((id) => {
     const el = ELEMENTS[id];
@@ -186,6 +220,8 @@ function renderCentre(match) {
       <div class="ring-node element-star lit"><span class="glyph">★</span><small>Star pierces</small></div>
     </div>`;
 
+  $('foe-board').innerHTML = boardRow(match, 'foe');
+  $('player-board').innerHTML = boardRow(match, 'player');
   const slot = $('played-slot');
   if (match.lastPlayed) {
     const { def, by } = match.lastPlayed;
@@ -257,6 +293,27 @@ function campaignMap(ui) {
   return `<div class="campaign-map">${nodes}</div>`;
 }
 
+function metaStrip(ui) {
+  const meta = ui.meta ?? { xp: 0, level: 1, bestEndless: 0, theme: 'harbour' };
+  const pct = Math.min(100, (meta.xp % 100));
+  const themes = THEMES.map((t) => {
+    const locked = meta.level < t.unlock;
+    return `<button class="theme-button${meta.theme === t.id ? ' chosen' : ''}" data-action="theme" data-value="${t.id}" ${locked ? 'disabled' : ''} title="${locked ? `Unlocks at Keeper level ${t.unlock}` : t.name}">${locked ? '🔒' : '✦'} ${t.name}</button>`;
+  }).join('');
+  return `<div class="meta-strip">
+    <div class="meta-level"><b>Keeper Lv ${meta.level}</b><div class="xp-bar"><div style="width:${pct}%"></div></div><small>${meta.xp} XP</small></div>
+    <div class="meta-best">∞ best depth <b>${meta.bestEndless}</b></div>
+    <div class="theme-row">${themes}</div>
+  </div>`;
+}
+
+function questStrip(ui) {
+  const done = ui.achievements ?? new Set();
+  const items = ACHIEVEMENTS.map((a) =>
+    `<span class="quest${done.has(a.id) ? ' done' : ''}" title="${esc(a.text)}">${done.has(a.id) ? '✓' : '○'} ${a.name}</span>`).join('');
+  return `<div class="quest-strip"><small>QUESTS ${done.size}/${ACHIEVEMENTS.length}</small>${items}</div>`;
+}
+
 export function renderOverlay(match, ui) {
   const overlay = $('overlay');
   if (ui.screen === 'play') {
@@ -272,7 +329,7 @@ export function renderOverlay(match, ui) {
       <div class="title-kicker">A DUELLING CARD GAME OF TIDES AND EMBERS</div>
       <h1>LUMEN <span>TIDE</span></h1>
       <p class="title-sub">Climb the harbour ladder: <b>three wardens</b>, one rotating elemental <b>ward</b> each.
-      Strike the ward your element beats, chain combos, and let burn and poison finish what blades start.</p>
+      Strike the ward your element beats, summon allies to hold the board, chain combos, and let burn and poison finish what blades start.</p>
       ${campaignMap(ui)}
       <div class="title-cards">${ui.sampleCards.map((def) => cardFace(def, {})).join('')}</div>
       <div class="title-rules">
@@ -280,10 +337,18 @@ export function renderOverlay(match, ui) {
         <span><b class="c-thorn">◆ Thorn</b> drinks <b class="c-tide">● Tide</b></span>
         <span><b class="c-tide">● Tide</b> quenches <b class="c-ember">▲ Ember</b></span>
         <span><b class="c-star">★ Star</b> pierces shield</span>
-        <span>32 cards · relics · combos · statuses</span>
+        <span>46 cards · allies · draft · endless · relics · combos</span>
       </div>
       <div class="diff-row"><span>Difficulty</span>${diffs}</div>
-      <button class="big-button" data-action="start">${ui.campaign.stage > 0 ? 'Continue the Climb' : 'Begin the Climb'}</button>
+      ${metaStrip(ui)}
+      <div class="mode-row">
+        <button class="big-button" data-action="start">${ui.campaign.stage > 0 ? 'Continue the Climb' : 'Begin the Climb'}</button>
+        <button class="mode-button" data-action="draft" title="Draft a 15-card deck, pick 1 of 3, then climb">⚒ Draft Deck</button>
+        <button class="mode-button" data-action="endless" title="Endless wardens, scaling forever">∞ Endless</button>
+        <button class="mode-button" data-action="daily" title="Today's seeded challenge">☀ Daily</button>
+        <button class="mode-button" data-action="collection" title="Browse all 46 cards">▦ Collection</button>
+      </div>
+      ${questStrip(ui)}
       <p class="title-keys">Mouse: click a glowing card · Keyboard: 1–8 play, Enter ends turn, D deck, H help, M mutes</p>
     </div>`;
     return;
@@ -304,6 +369,43 @@ export function renderOverlay(match, ui) {
     </div>`;
     return;
   }
+  if (ui.screen === 'draft') {
+    const draft = ui.draft;
+    const picks = draft.picked.map((def) =>
+      `<div class="deck-row rarity-${def.rarity}"><span class="deck-cost">${def.cost}</span><b class="c-${def.element}">${ELEMENTS[def.element].glyph} ${esc(def.name)}</b><small>${kindLabel(def)}</small></div>`).join('');
+    const curve = [0,1,2,3,4,5,6].map((c) => {
+      const n = draft.picked.filter((d) => d.cost === c).length;
+      return `<div class="curve-col"><div class="curve-bar" style="height:${n * 14 + 2}px"></div><small>${c}</small><b>${n || ''}</b></div>`;
+    }).join('');
+    overlay.innerHTML = `<div class="panel draft-panel">
+      <div class="title-kicker">BUILD YOUR OWN DECK · PICK ${draft.picked.length + 1} OF 15</div>
+      <h1>DRAFT THE <span>TIDE</span></h1>
+      <div class="draft-layout">
+        <div class="draft-offers">${draft.offer.map((def, i) =>
+          `<button class="draft-pick" data-action="draft-pick" data-value="${i}" title="Press ${i + 1}">${cardFace(def, {})}</button>`).join('')}</div>
+        <aside class="draft-side">
+          <div class="draft-curve"><small>MANA CURVE</small><div class="curve-row">${curve}</div></div>
+          <div class="draft-list">${picks || '<div class="history-empty">No picks yet — take an ally early.</div>'}</div>
+        </aside>
+      </div>
+      <p class="title-keys">Click a card or press 1–3 · allies hold the board, strikes break wards</p>
+    </div>`;
+    return;
+  }
+  if (ui.screen === 'collection') {
+    const filter = ui.collectionFilter ?? 'all';
+    const filters = ['all', 'common', 'rare', 'epic', 'legend', 'summon'].map((f) =>
+      `<button class="diff-button${filter === f ? ' chosen' : ''}" data-action="collection-filter" data-value="${f}">${f === 'all' ? 'All 46' : f === 'summon' ? 'Allies' : f[0].toUpperCase() + f.slice(1)}</button>`).join('');
+    const cards = CARD_LIBRARY.filter((def) => filter === 'all' || def.rarity === filter || (filter === 'summon' && def.kind === 'summon'));
+    overlay.innerHTML = `<div class="panel collection-panel">
+      <div class="title-kicker">THE HARBOUR ARCHIVE</div>
+      <h1>CARD <span>COLLECTION</span></h1>
+      <div class="diff-row">${filters}</div>
+      <div class="collection-grid">${cards.map((def) => cardFace(def, {})).join('')}</div>
+      <button class="big-button" data-action="close-help">Back</button>
+    </div>`;
+    return;
+  }
   if (ui.screen === 'help') {
     overlay.innerHTML = `<div class="panel help-panel">
       <h1>HOW TO <span>DUEL</span></h1>
@@ -311,6 +413,7 @@ export function renderOverlay(match, ui) {
         <div><b class="c-ember">▲ Ward ring</b><p>Each duelist carries a ward that rotates every turn. Ember beats Thorn, Thorn beats Tide, Tide beats Ember: striking a ward you beat deals +2. Star pierces shield.</p></div>
         <div><b class="c-star">★ Combo</b><p>Play two cards of the same element in one turn: the second strike deals +1, the third +2 (max +3). The combo meter tracks your chain.</p></div>
         <div><b class="c-thorn">◆ Statuses</b><p>Burn and poison tick at turn start through shield. Freeze steals energy, Reflect bounces damage, Charge supercharges your next strike. Cleanse wipes them.</p></div>
+        <div><b class="c-star">★ Allies</b><p>Summon minions onto the board: they strike every turn, Taunt allies intercept, same-element allies gain +1 attack. Draft mode builds a 15-card deck; Endless scales forever.</p></div>
         <div><b class="c-tide">● Campaign</b><p>Beat Mira, Kael, then Seraphel. Pick a relic first, keep your score climbing, and watch wardens enrage at low life.</p></div>
       </div>
       <button class="big-button" data-action="close-help">Back to the Duel</button>
@@ -334,7 +437,7 @@ export function renderOverlay(match, ui) {
     return;
   }
   const won = ui.screen === 'win';
-  const champion = won && match.stage >= WARDENS.length - 1;
+  const champion = won && match.depth === null && match.stage >= WARDENS.length - 1;
   const score = duelScore(match);
   overlay.innerHTML = `<div class="panel end-panel ${won ? 'won' : 'lost'}">
     <div class="end-glyph">${champion ? '★' : won ? '✦' : '☾'}</div>
@@ -342,7 +445,7 @@ export function renderOverlay(match, ui) {
     <p>${champion
       ? 'Seraphel bows. Every lantern in the harbour burns for you now, Keeper.'
       : won
-        ? `${esc(match.foe.name)}’s lantern gutters out in round ${match.round}. ${esc(WARDENS[match.stage + 1].intro)}`
+        ? match.depth !== null ? `${esc(match.foe.name)} falls at depth ${match.depth + 1}. The tide deepens — next warden, more life.` : `${esc(match.foe.name)}’s lantern gutters out in round ${match.round}. ${esc(WARDENS[match.stage + 1].intro)}`
         : `Your light sinks beneath the harbour in round ${match.round}. ${esc(match.foe.name)} keeps the tide — this time.`}</p>
     ${campaignMap({ campaign: { stage: won ? match.stage + 1 : match.stage } })}
     <div class="end-score">
@@ -353,7 +456,7 @@ export function renderOverlay(match, ui) {
       <div><small>WARD BREAKS</small><b>${match.stats.wardBreaks}</b></div>
       <div><small>BEST COMBO</small><b>×${match.stats.maxCombo}</b></div>
     </div>
-    <button class="big-button" data-action="start">${champion ? 'Climb Again' : won ? `Face ${esc(WARDENS[match.stage + 1].name)}` : 'Try Again'}</button>
+    <button class="big-button" data-action="start">${champion ? 'Climb Again' : won && match.depth !== null ? `Descend to Depth ${match.depth + 2}` : won ? `Face ${esc(WARDENS[match.stage + 1].name)}` : 'Try Again'}</button>
     <p class="title-keys">Press Enter to continue</p>
   </div>`;
 }
@@ -436,6 +539,45 @@ export function burstParticles(side, element, count = 26) {
     }
     ctx.globalAlpha = 1;
     if (alive && now - started < 1600) requestAnimationFrame(frame);
+    else ctx.clearRect(0, 0, canvas.width, canvas.height);
+  }
+  requestAnimationFrame(frame);
+}
+
+/** Big finisher cut-in when a legend hits the table. */
+export function showCutin(def) {
+  const el = $('cutin');
+  el.innerHTML = `<div class="cutin-card element-${def.element}"><small>★ LEGEND ★</small><b>${esc(def.name)}</b><span>${esc(def.flavour)}</span></div>`;
+  el.className = 'show';
+  clearTimeout(showCutin.timer);
+  showCutin.timer = setTimeout(() => { el.className = ''; }, 1500);
+}
+
+/** Victory confetti rain across the whole stage. */
+export function confetti() {
+  const canvas = $('fx');
+  if (!canvas?.getContext) return;
+  const ctx = canvas.getContext('2d');
+  const colours = ['#ffd94d', '#35c4e8', '#5fd97a', '#ff7a3c', '#ffffff'];
+  const parts = Array.from({ length: 160 }, () => ({
+    x: Math.random() * 1280, y: -20 - Math.random() * 240,
+    vx: -1 + Math.random() * 2, vy: 2 + Math.random() * 3.4,
+    size: 3 + Math.random() * 5, rot: Math.random() * Math.PI,
+    colour: colours[Math.floor(Math.random() * colours.length)],
+  }));
+  const started = performance.now();
+  function frame(now) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (const p of parts) {
+      p.x += p.vx; p.y += p.vy; p.rot += 0.08;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot);
+      ctx.fillStyle = p.colour;
+      ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.62);
+      ctx.restore();
+    }
+    if (now - started < 2600) requestAnimationFrame(frame);
     else ctx.clearRect(0, 0, canvas.width, canvas.height);
   }
   requestAnimationFrame(frame);

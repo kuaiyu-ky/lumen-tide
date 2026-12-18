@@ -1,4 +1,4 @@
-// The card library of Lumen Tide: four elements, one advantage ring, 32 cards,
+// The card library of Lumen Tide: four elements, one advantage ring, 46 cards,
 // six relics and a three-warden campaign ladder. Ember burns Thorn, Thorn
 // drinks Tide, Tide quenches Ember; Star stands outside the ring and pierces
 // shields. Status effects (burn, poison, freeze, reflect, charge) ride on
@@ -92,6 +92,37 @@ export const CARD_LIBRARY = [
     text: 'Deal 9 damage.', flavour: 'Make a wish. Duck.' },
   { id: 'supernova', name: 'Supernova', element: 'star', cost: 6, kind: 'strike', power: 13, pierce: true, rarity: 'legend',
     text: 'Deal 13 damage through shield.', flavour: 'The sky ends the argument.' },
+
+  // ---- Allies: summoned minions that hold the board and strike each turn ----
+  { id: 'cinder-fox', name: 'Cinder Fox', element: 'ember', cost: 1, kind: 'summon', power: 2, hp: 2, rarity: 'common', tribe: 'beast',
+    text: 'Summon a 2/2 Cinder Fox. Rush: strikes at once.', flavour: 'Nine tails, all of them sparks.' },
+  { id: 'flame-knight', name: 'Flame Knight', element: 'ember', cost: 3, kind: 'summon', power: 4, hp: 4, rarity: 'rare', tribe: 'knight',
+    text: 'Summon a 4/4 Flame Knight.', flavour: 'His oath is written in ash.' },
+  { id: 'pyre-golem', name: 'Pyre Golem', element: 'ember', cost: 4, kind: 'summon', power: 3, hp: 8, taunt: true, rarity: 'epic', tribe: 'golem',
+    text: 'Summon a 3/8 Pyre Golem. Taunt: foes must strike it first.', flavour: 'A bonfire that learned to stand guard.' },
+  { id: 'tide-serpent', name: 'Tide Serpent', element: 'tide', cost: 2, kind: 'summon', power: 3, hp: 3, rarity: 'common', tribe: 'beast',
+    text: 'Summon a 3/3 Tide Serpent.', flavour: 'It surfaces where the current breaks.' },
+  { id: 'mist-oracle', name: 'Mist Oracle', element: 'tide', cost: 2, kind: 'summon', power: 1, hp: 4, draw: 1, rarity: 'rare', tribe: 'oracle',
+    text: 'Summon a 1/4 Mist Oracle. Draw a card.', flavour: 'She reads tomorrow in the fog.' },
+  { id: 'frost-leviathan', name: 'Frost Leviathan', element: 'tide', cost: 5, kind: 'summon', power: 6, hp: 7, freeze: 1, rarity: 'epic', tribe: 'beast',
+    text: 'Summon a 6/7 Frost Leviathan. Freeze the foe.', flavour: 'Winter has a spine.' },
+  { id: 'thorn-sprite', name: 'Thorn Sprite', element: 'thorn', cost: 1, kind: 'summon', power: 2, hp: 1, poison: 1, rarity: 'common', tribe: 'sprite',
+    text: 'Summon a 2/1 Thorn Sprite. Poison 1.', flavour: 'Small wings, sharp opinions.' },
+  { id: 'briar-bear', name: 'Briar Bear', element: 'thorn', cost: 3, kind: 'summon', power: 4, hp: 5, taunt: true, rarity: 'rare', tribe: 'beast',
+    text: 'Summon a 4/5 Briar Bear. Taunt.', flavour: 'The hedge grew teeth and a temper.' },
+  { id: 'elder-treant', name: 'Elder Treant', element: 'thorn', cost: 5, kind: 'summon', power: 5, hp: 9, heal: 3, rarity: 'epic', tribe: 'golem',
+    text: 'Summon a 5/9 Elder Treant. Heal 3.', flavour: 'It remembers when the harbour was a forest.' },
+  { id: 'star-wisp', name: 'Star Wisp', element: 'star', cost: 1, kind: 'summon', power: 2, hp: 2, energy: 1, rarity: 'common', tribe: 'sprite',
+    text: 'Summon a 2/2 Star Wisp. Gain 1 energy.', flavour: 'A fallen star, still warm.' },
+  { id: 'lumen-paladin', name: 'Lumen Paladin', element: 'star', cost: 4, kind: 'summon', power: 5, hp: 5, shield: 3, rarity: 'epic', tribe: 'knight',
+    text: 'Summon a 5/5 Lumen Paladin. Gain 3 shield.', flavour: 'Her lantern never gutters.' },
+  { id: 'astral-dragon', name: 'Astral Dragon', element: 'star', cost: 6, kind: 'summon', power: 8, hp: 8, rarity: 'legend', tribe: 'beast',
+    text: 'Summon an 8/8 Astral Dragon.', flavour: 'Constellations, given wings.' },
+  // ---- New spells: board-wide and tribal payoffs ----
+  { id: 'solar-flare', name: 'Solar Flare', element: 'ember', cost: 3, kind: 'strike', power: 3, aoe: 2, rarity: 'epic',
+    text: 'Deal 3 damage. Deal 2 to every foe ally.', flavour: 'Noon, weaponised.' },
+  { id: 'rally-banner', name: 'Rally Banner', element: 'star', cost: 2, kind: 'trick', power: 0, rally: 2, rarity: 'rare',
+    text: 'Your allies gain +2 attack.', flavour: 'Every lantern turns toward it.' },
 ];
 
 const CARD_BY_ID = new Map(CARD_LIBRARY.map((card) => [card.id, card]));
@@ -134,6 +165,7 @@ const DECK_RECIPE = [
   ['bramble-jab', 2], ['venom-spore', 1], ['briar-snare', 1], ['thornwall', 1], ['verdant-bloom', 1], ['bloodbriar', 1],
   ['lumen-surge', 1], ['nova-shard', 2], ['astral-aegis', 1], ['eclipse', 1], ['starfall', 1],
   ['echo-of-dawn', 1], ['phoenix-dawn', 1],
+  ['cinder-fox', 1], ['tide-serpent', 1], ['thorn-sprite', 1], ['star-wisp', 1], ['flame-knight', 1], ['briar-bear', 1], ['mist-oracle', 1], ['rally-banner', 1],
 ];
 
 let instanceCounter = 0;
@@ -165,5 +197,73 @@ export function seededRandom(seed) {
   return () => {
     state = (state * 1664525 + 1013904223) >>> 0;
     return state / 4294967296;
+  };
+}
+
+// Keyword glossary shown as hover tooltips and in the collection.
+export const KEYWORDS = {
+  'Ward Break': 'Striking a ward your element beats deals bonus damage.',
+  Taunt: 'Enemy allies must strike this ally before your hero.',
+  Rush: 'This ally strikes the moment it is summoned.',
+  Burn: 'Takes damage at turn start, through shield, for 2 turns.',
+  Poison: 'Takes stacking damage every turn, through shield.',
+  Freeze: 'Loses 2 energy next turn.',
+  Reflect: 'Bounces the next damage back at the attacker.',
+  Charge: 'Your next strike deals bonus damage.',
+  Pierce: 'Damage ignores shield.',
+  Combo: 'Same-element cards chained in one turn deal bonus damage.',
+  Ally: 'A summoned minion. It strikes each of your turns; same-element allies grant +1 attack (tribe synergy).',
+};
+
+export const ACHIEVEMENTS = [
+  { id: 'ward-break', name: 'Ward Breaker', text: 'Strike an open ward' },
+  { id: 'big-hit', name: 'Tenfold', text: 'Deal 10+ in one strike' },
+  { id: 'combo-3', name: 'Triple Chain', text: 'Chain 3 same-element cards' },
+  { id: 'full-board', name: 'Harbour Host', text: 'Hold 4 allies at once' },
+  { id: 'stage-0', name: 'Mira Falls', text: 'Defeat the Tide Warden' },
+  { id: 'stage-1', name: 'Kael Falls', text: 'Defeat the Ember Tyrant' },
+  { id: 'stage-2', name: 'Sovereign', text: 'Defeat Seraphel' },
+  { id: 'endless-3', name: 'Deep Diver', text: 'Reach endless depth 3' },
+];
+
+export const THEMES = [
+  { id: 'harbour', name: 'Harbour Night', unlock: 0 },
+  { id: 'ember-dusk', name: 'Ember Dusk', unlock: 2 },
+  { id: 'aurora-peak', name: 'Aurora Peak', unlock: 4 },
+];
+
+/** Build a deck from explicit card ids (draft mode). */
+export function buildDeckFrom(ids, random) {
+  const deck = ids.map((id) => ({ uid: (instanceCounter += 1), def: CARD_BY_ID.get(id) }));
+  return shuffle(deck, random);
+}
+
+/** One draft offer: 3 cards, rarity-weighted, never three legends. */
+export function draftOffer(random) {
+  const pool = [];
+  for (const def of CARD_LIBRARY) {
+    const weight = { common: 6, rare: 4, epic: 2, legend: 1 }[def.rarity];
+    for (let i = 0; i < weight; i += 1) pool.push(def);
+  }
+  const offer = [];
+  let guard = 0;
+  while (offer.length < 3 && guard < 60) {
+    guard += 1;
+    const def = pool[Math.floor(random() * pool.length)];
+    if (!offer.includes(def)) offer.push(def);
+  }
+  return offer;
+}
+
+/** Endless wardens scale forever: more life, sharper AI, new names. */
+export function endlessWarden(depth) {
+  const base = WARDENS[depth % WARDENS.length];
+  const titles = ['the Drowned', 'the Ashen', 'the Starless', 'the Returning', 'the Hollow'];
+  return {
+    ...base,
+    name: depth < 3 ? base.name : `${base.name} ${titles[depth % titles.length]}`,
+    title: `Endless Depth ${depth + 1}`,
+    life: base.life + depth * 4,
+    ai: Math.min(4, base.ai + Math.floor(depth / 2)),
   };
 }
