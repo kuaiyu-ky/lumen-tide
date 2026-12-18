@@ -4,8 +4,8 @@
 // tutorial / win / loss overlays. Card art is inline SVG per element and
 // rarity, so the game ships no image files at all.
 
-import { ACHIEVEMENTS, CARD_LIBRARY, DIFFICULTIES, ELEMENTS, KEYWORDS, RELICS, THEMES, WARDENS, WARD_RING, beatsWard } from './cards.js';
-import { advantageBonus, canAfford, duelScore, strikeDamage } from './engine.js';
+import { ACHIEVEMENTS, CARD_LIBRARY, DIFFICULTIES, ELEMENTS, HARBOUR_EVENTS, HERO_POWERS, KEYWORDS, RELICS, THEMES, WARDENS, WARD_RING, beatsWard } from './cards.js';
+import { advantageBonus, bossRaging, canAfford, duelScore, strikeDamage } from './engine.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -62,14 +62,14 @@ function keywordTips(def) {
   if (def.kind === 'summon') tips.push(`Ally: ${KEYWORDS.Ally}`);
   if (def.taunt) tips.push(`Taunt: ${KEYWORDS.Taunt}`);
   if (def.id === 'cinder-fox') tips.push(`Rush: ${KEYWORDS.Rush}`);
-  for (const [field, word] of [['burn','Burn'],['poison','Poison'],['freeze','Freeze'],['reflect','Reflect'],['charge','Charge'],['pierce','Pierce']]) {
+  for (const [field, word] of [['burn','Burn'],['poison','Poison'],['freeze','Freeze'],['reflect','Reflect'],['charge','Charge'],['pierce','Pierce'],['shieldwall','Shieldwall'],['siphon','Siphon'],['volatile','Volatile'],['twin','Twin-cast'],['fusion','Fusion'],['curse','Curse']]) {
     if (def[field]) tips.push(`${word}: ${KEYWORDS[word]}`);
   }
   return tips.join(' ');
 }
 
 function kindLabel(def) {
-  return { strike: 'STRIKE', guard: 'GUARD', mend: 'MEND', trick: 'TRICK', summon: 'ALLY' }[def.kind];
+  return { strike: 'STRIKE', guard: 'GUARD', mend: 'MEND', trick: 'TRICK', summon: 'ALLY', curse: 'CURSE' }[def.kind];
 }
 
 const RARITY_GEMS = { common: '○', rare: '◆', epic: '✦', legend: '★' };
@@ -137,20 +137,42 @@ function wardChip(match, duelist, side) {
   </div>`;
 }
 
-function portrait(duelist, side) {
-  const enraged = side === 'foe' && duelist.life <= duelist.maxLife * 0.3 && duelist.life > 0;
-  const eyes = enraged ? '◣ ◢' : '• •';
+/** Painted SVG portrait per warden: Mira's moon hood, Kael's coal crown,
+ *  Seraphel's star circlet, the Keeper's lantern. Eyes narrow when enraged. */
+function portraitArt(duelist, enraged) {
+  const eyeY = enraged ? 34 : 33;
+  const brow = enraged ? 'M22 27 L31 31 M42 27 L33 31' : 'M22 28 Q26 26 31 28 M33 28 Q38 26 42 28';
+  const crowns = {
+    tide: '<path d="M14 30 Q32 4 50 30 Q44 18 32 16 Q20 18 14 30Z" fill="#0a4d75"/><circle cx="32" cy="13" r="6" fill="#eaf7ff"/><circle cx="35" cy="11" r="5" fill="#0a4d75"/>',
+    ember: '<path d="M18 24 L24 8 L30 20 L34 5 L40 19 L46 9 L47 24Z" fill="#ff7a3c"/><circle cx="32" cy="20" r="4" fill="#ffd94d"/>',
+    star: '<path d="M16 22 Q32 10 48 22" stroke="#ffd94d" stroke-width="3" fill="none"/><path d="M32 4 L34 12 L42 14 L34 16 L32 24 L30 16 L22 14 L30 12Z" fill="#ffd94d"/><circle cx="17" cy="24" r="2.4" fill="#fff3c4"/><circle cx="47" cy="24" r="2.4" fill="#fff3c4"/>',
+    thorn: '<path d="M16 26 Q20 8 32 12 Q44 8 48 26 Q40 16 32 17 Q24 16 16 26Z" fill="#14532a"/><circle cx="32" cy="13" r="4" fill="#ff9ecb"/>',
+  };
+  const keeper = duelist.name === 'You';
+  return `<svg viewBox="0 0 64 64" aria-hidden="true">
+    <circle cx="32" cy="36" r="17" fill="${keeper ? '#f2d8b0' : '#e8d5c0'}"/>
+    ${crowns[duelist.element] ?? crowns.star}
+    <path d="${brow}" stroke="#2a1a10" stroke-width="2" fill="none" stroke-linecap="round"/>
+    <circle cx="26" cy="${eyeY}" r="2.2" fill="#1a1208"/><circle cx="38" cy="${eyeY}" r="2.2" fill="#1a1208"/>
+    <path d="${enraged ? 'M26 46 Q32 42 38 46' : 'M26 44 Q32 48 38 44'}" stroke="#7a3a2a" stroke-width="2" fill="none" stroke-linecap="round"/>
+    ${keeper ? '<rect x="46" y="38" width="10" height="13" rx="2" fill="#8a6400"/><circle cx="51" cy="44" r="3.4" fill="#ffd94d"/>' : ''}
+  </svg>`;
+}
+
+function portrait(duelist, side, match) {
+  const enraged = side === 'foe' && duelist.life > 0
+    && (duelist.life <= duelist.maxLife * 0.3 || (match && bossRaging(match)));
+  const phase = side === 'foe' && match && bossRaging(match) ? 'EMBER RAGE' : enraged ? 'ENRAGED' : '';
   return `<div class="portrait element-${duelist.element}${enraged ? ' enraged' : ''}" title="${esc(duelist.title)}">
-    <div class="portrait-glyph">${duelist.glyph}</div>
-    <div class="portrait-eyes" aria-hidden="true">${eyes}</div>
-    ${enraged ? '<div class="portrait-phase">ENRAGED</div>' : ''}
+    ${portraitArt(duelist, enraged)}
+    ${phase ? `<div class="portrait-phase">${phase}</div>` : ''}
   </div>`;
 }
 
 function renderBar(elementId, duelist, side, match) {
   const active = match.turn === side && !match.over;
   $(elementId).innerHTML = `
-    ${portrait(duelist, side)}
+    ${portrait(duelist, side, match)}
     <div class="duelist-id">
       <div class="duelist-name">${esc(duelist.name)} <span>${esc(duelist.title)}</span></div>
       ${lifePips(duelist)}
@@ -192,7 +214,8 @@ function allyToken(match, side, ally) {
     <div class="ally-art">${elementArt(ally.def)}</div>
     <div class="ally-name">${el.glyph} ${esc(ally.def.name)}</div>
     <div class="ally-stats-row"><span class="ally-atk">⚔ ${atk}${kin ? '<small>+1</small>' : ''}</span>
-    ${ally.taunt ? '<span class="ally-tag">TAUNT</span>' : ''}${ally.sick ? '<span class="ally-tag sick-tag">SUMMONED</span>' : ''}
+    ${ally.taunt ? '<span class="ally-tag">TAUNT</span>' : ''}${ally.def.volatile ? `<span class="ally-tag volatile-tag" title="Volatile ${ally.def.volatile}">💥${ally.def.volatile}</span>` : ''}${ally.sick ? '<span class="ally-tag sick-tag">SUMMONED</span>' : ''}
+    ${ally.shield > 0 ? `<span class="ally-shield" title="Shieldwall">⛨${ally.shield}</span>` : ''}
     <span class="ally-hp${ally.hp < ally.maxHp ? ' hurt' : ''}">♥ ${ally.hp}</span></div>
   </div>`;
 }
@@ -250,8 +273,18 @@ function renderRail(match, ui) {
   const relic = match.relic
     ? `<div class="rail-box relic-box" title="${esc(match.relic.text)}"><small>RELIC</small><b>${match.relic.glyph} ${esc(match.relic.name)}</b></div>`
     : '';
+  const power = match.heroPower;
+  const powerReady = power && ui.screen === 'play' && match.turn === 'player' && !ui.busy && !match.over
+    && !match.heroPowerUsed && p.energy >= power.cost;
+  const powerBox = power ? `<button class="rail-box power-button${powerReady ? ' ready' : ''}" data-action="hero-power"
+      ${powerReady ? '' : 'disabled'} title="${esc(power.text)} (once per turn, ${power.cost} energy)">
+      <small>HERO POWER · ${power.cost}⚡</small><b>${power.glyph} ${esc(power.name)}</b>
+      <small>${match.heroPowerUsed ? 'used this turn' : esc(power.text)}</small></button>` : '';
+  const gold = ui.campaign?.gold ?? 0;
   $('pile-rail').innerHTML = `
-    <div class="rail-box round-box"><small>STAGE ${match.stage + 1}/3 · ROUND</small><b>${match.round}</b><small>score ${match.score}</small></div>
+    <div class="rail-box round-box"><small>${match.elite ? '★ ELITE · ' : ''}STAGE ${match.stage + 1}/3 · ROUND</small><b>${match.round}</b><small>score ${match.score} · 🪙 ${gold}</small>
+      <div class="timer-ring" title="Turn timer"><span></span></div></div>
+    ${powerBox}
     <button class="rail-box deck-button" data-action="deck" title="View your deck (D)"><small>YOUR DECK</small><b>${p.deck.length}</b><small>discard ${p.discard.length} · view</small></button>
     <div class="rail-box"><small>${esc(match.foe.name.toUpperCase())} DECK</small><b>${match.foe.deck.length}</b><small>discard ${match.foe.discard.length}</small></div>
     <div class="rail-box energy-box"><small>ENERGY</small><div class="orbs">${orbs}</div><b>${p.energy}/${p.energyCap}</b></div>
@@ -269,7 +302,31 @@ function renderHistory(match) {
   $('history-rail').innerHTML = `<div class="history-title">DUEL LOG</div>${rows || '<div class="history-empty">No cards played yet</div>'}`;
 }
 
+function renderDialogue(match, ui) {
+  const box = $('dialogue');
+  if (ui.bark && ui.screen === 'play') {
+    box.className = 'show';
+    box.innerHTML = `<div class="dialogue-portrait element-${match.foe.element}">${portraitArt(match.foe, bossRaging(match))}</div>
+      <div class="dialogue-text"><b>${esc(match.foe.name)} · ${esc(match.foe.title)}</b><p>${esc(ui.bark)}</p></div>`;
+  } else {
+    box.className = '';
+    box.innerHTML = '';
+  }
+  const strip = $('boss-strip');
+  if (ui.screen === 'play' && match.warden?.boss) {
+    const phase = bossRaging(match) ? ' · EMBER RAGE ACTIVE' : match.bossPhase ? ` · ${match.bossPhase}` : '';
+    strip.className = 'show';
+    strip.innerHTML = `<b>⚠ BOSS</b> ${esc(match.warden.boss)}${phase}`;
+  } else {
+    strip.className = '';
+    strip.innerHTML = '';
+  }
+  document.getElementById('stage').dataset.stage = String(match.stage);
+  document.getElementById('stage').classList.toggle('colorblind', !!ui.meta?.settings?.colorblind);
+}
+
 export function renderAll(match, ui) {
+  renderDialogue(match, ui);
   renderBar('foe-bar', match.foe, 'foe', match);
   renderBar('player-bar', match.player, 'player', match);
   renderHands(match, ui);
@@ -279,7 +336,7 @@ export function renderAll(match, ui) {
   renderOverlay(match, ui);
 }
 
-const SAMPLE_CARDS = ['phoenix-dawn', 'leviathan', 'worldtree', 'supernova'];
+const SAMPLE_CARDS = ['phoenix-dawn', 'leviathan', 'worldtree', 'aurora-wyrm'];
 
 function campaignMap(ui) {
   const nodes = WARDENS.map((w, i) => {
@@ -307,6 +364,31 @@ function metaStrip(ui) {
   </div>`;
 }
 
+/** Roguelite run path: battle → choice node → battle → choice → boss. */
+export function nodeMap(ui, compact = false) {
+  const stage = ui.campaign?.stage ?? 0;
+  const nodes = [
+    { icon: '☾', label: 'Mira', state: stage > 0 ? 'done' : 'current' },
+    { icon: '◆', label: 'Choice', state: stage > 0 ? 'done' : 'locked' },
+    { icon: '▲', label: 'Kael', state: stage > 1 ? 'done' : stage === 1 ? 'current' : 'locked' },
+    { icon: '◆', label: 'Choice', state: stage > 1 ? 'done' : 'locked' },
+    { icon: '★', label: 'Seraphel', state: stage === 2 ? 'current' : 'locked' },
+  ];
+  const row = nodes.map((n) => `<div class="run-node ${n.state}"><span>${n.icon}</span><small>${n.label}</small></div>`)
+    .join('<div class="run-path"></div>');
+  return `<div class="run-map${compact ? ' compact' : ''}"><small>THE CLIMB · battle ◆ shop / rest / event / elite</small><div class="run-row">${row}</div></div>`;
+}
+
+function profileStrip(ui) {
+  const meta = ui.meta ?? {};
+  const s = meta.stats ?? { wins: 0, losses: 0, runs: 0, bestScore: 0 };
+  return `<div class="profile-strip">
+    <span>🏆 ${s.wins} wins</span><span>☾ ${s.losses} losses</span>
+    <span>🪙 ${ui.campaign?.gold ?? 0} gold</span><span>★ best score ${s.bestScore}</span>
+    <span>∞ depth ${meta.bestEndless ?? 0}</span>
+  </div>`;
+}
+
 function questStrip(ui) {
   const done = ui.achievements ?? new Set();
   const items = ACHIEVEMENTS.map((a) =>
@@ -331,13 +413,14 @@ export function renderOverlay(match, ui) {
       <p class="title-sub">Climb the harbour ladder: <b>three wardens</b>, one rotating elemental <b>ward</b> each.
       Strike the ward your element beats, summon allies to hold the board, chain combos, and let burn and poison finish what blades start.</p>
       ${campaignMap(ui)}
+      ${nodeMap(ui, true)}
       <div class="title-cards">${ui.sampleCards.map((def) => cardFace(def, {})).join('')}</div>
       <div class="title-rules">
         <span><b class="c-ember">▲ Ember</b> burns <b class="c-thorn">◆ Thorn</b></span>
         <span><b class="c-thorn">◆ Thorn</b> drinks <b class="c-tide">● Tide</b></span>
         <span><b class="c-tide">● Tide</b> quenches <b class="c-ember">▲ Ember</b></span>
         <span><b class="c-star">★ Star</b> pierces shield</span>
-        <span>46 cards · allies · draft · endless · relics · combos</span>
+        <span>60 cards · boss wardens · hero powers · roguelite nodes · draft · endless</span>
       </div>
       <div class="diff-row"><span>Difficulty</span>${diffs}</div>
       ${metaStrip(ui)}
@@ -346,8 +429,11 @@ export function renderOverlay(match, ui) {
         <button class="mode-button" data-action="draft" title="Draft a 15-card deck, pick 1 of 3, then climb">⚒ Draft Deck</button>
         <button class="mode-button" data-action="endless" title="Endless wardens, scaling forever">∞ Endless</button>
         <button class="mode-button" data-action="daily" title="Today's seeded challenge">☀ Daily</button>
-        <button class="mode-button" data-action="collection" title="Browse all 46 cards">▦ Collection</button>
+        <button class="mode-button" data-action="collection" title="Browse all 60 cards">▦ Collection</button>
+        <button class="mode-button" data-action="profile" title="Keeper profile, stats and run history">✦ Profile</button>
+        <button class="mode-button" data-action="settings" title="Animation speed, screen shake, colourblind icons">⚙ Settings</button>
       </div>
+      ${profileStrip(ui)}
       ${questStrip(ui)}
       <p class="title-keys">Mouse: click a glowing card · Keyboard: 1–8 play, Enter ends turn, D deck, H help, M mutes</p>
     </div>`;
@@ -395,13 +481,118 @@ export function renderOverlay(match, ui) {
   if (ui.screen === 'collection') {
     const filter = ui.collectionFilter ?? 'all';
     const filters = ['all', 'common', 'rare', 'epic', 'legend', 'summon'].map((f) =>
-      `<button class="diff-button${filter === f ? ' chosen' : ''}" data-action="collection-filter" data-value="${f}">${f === 'all' ? 'All 46' : f === 'summon' ? 'Allies' : f[0].toUpperCase() + f.slice(1)}</button>`).join('');
+      `<button class="diff-button${filter === f ? ' chosen' : ''}" data-action="collection-filter" data-value="${f}">${f === 'all' ? 'All 60' : f === 'summon' ? 'Allies' : f[0].toUpperCase() + f.slice(1)}</button>`).join('');
     const cards = CARD_LIBRARY.filter((def) => filter === 'all' || def.rarity === filter || (filter === 'summon' && def.kind === 'summon'));
     overlay.innerHTML = `<div class="panel collection-panel">
       <div class="title-kicker">THE HARBOUR ARCHIVE</div>
       <h1>CARD <span>COLLECTION</span></h1>
       <div class="diff-row">${filters}</div>
       <div class="collection-grid">${cards.map((def) => cardFace(def, {})).join('')}</div>
+      <button class="big-button" data-action="close-help">Back</button>
+    </div>`;
+    return;
+  }
+  if (ui.screen === 'power') {
+    const cards = HERO_POWERS.map((power, i) => `
+      <button class="relic-card power-card" data-action="power" data-value="${power.id}">
+        <div class="relic-glyph">${power.glyph}</div>
+        <b>${esc(power.name)}</b>
+        <p>${esc(power.text)}<br><small>Once per turn · ${power.cost} energy</small></p>
+        <small>Press ${i + 1}</small>
+      </button>`).join('');
+    overlay.innerHTML = `<div class="panel relic-panel">
+      <div class="title-kicker">YOUR LANTERN, YOUR GIFT</div>
+      <h1>CHOOSE A <span>HERO POWER</span></h1>
+      <p class="title-sub">One power for the whole climb, usable every turn.</p>
+      <div class="relic-row">${cards}</div>
+    </div>`;
+    return;
+  }
+  if (ui.screen === 'map') {
+    const next = WARDENS[ui.campaign.stage];
+    const choices = [
+      { id: 'shop', icon: '🪙', name: 'Harbour Shop', text: `Spend gold on cards and healing. You carry ${ui.campaign.gold} gold.` },
+      { id: 'rest', icon: '🔥', name: 'Lantern Rest', text: 'Heal up and gain +2 max life for the next duel.' },
+      { id: 'event', icon: '☾', name: 'Harbour Event', text: 'Something strange waits on the pier. Risk and reward.' },
+      { id: 'elite', icon: '★', name: 'Elite Duel', text: `${next.name} empowered (+6 life). Win for double gold and score.` },
+    ].map((c, i) => `<button class="node-card" data-action="node" data-value="${c.id}">
+        <div class="node-icon">${c.icon}</div><b>${c.name}</b><p>${esc(c.text)}</p><small>Press ${i + 1}</small></button>`).join('');
+    overlay.innerHTML = `<div class="panel map-panel">
+      <div class="title-kicker">THE TIDE PAUSES · 🪙 ${ui.campaign.gold} GOLD · SCORE ${ui.campaign.score}</div>
+      <h1>CHOOSE YOUR <span>PATH</span></h1>
+      ${nodeMap(ui)}
+      <p class="title-sub">Next: <b>${esc(next.name)}, ${esc(next.title)}</b> — ${esc(next.boss)}</p>
+      <div class="node-row">${choices}</div>
+    </div>`;
+    return;
+  }
+  if (ui.screen === 'shop') {
+    const items = (ui.shopItems ?? []).map((item, i) => item.def
+      ? `<button class="shop-item" data-action="shop-buy" data-value="${i}" ${ui.campaign.gold < item.price || item.sold ? 'disabled' : ''}>
+          ${cardFace(item.def, {})}<span class="shop-price">${item.sold ? 'SOLD' : `🪙 ${item.price}`}</span></button>`
+      : `<button class="shop-item shop-service" data-action="shop-buy" data-value="${i}" ${ui.campaign.gold < item.price || item.sold ? 'disabled' : ''}>
+          <div class="node-icon">${item.icon}</div><b>${esc(item.name)}</b><p>${esc(item.text)}</p>
+          <span class="shop-price">${item.sold ? 'SOLD' : `🪙 ${item.price}`}</span></button>`).join('');
+    overlay.innerHTML = `<div class="panel shop-panel">
+      <div class="title-kicker">THE HARBOUR SHOP · 🪙 ${ui.campaign.gold} GOLD</div>
+      <h1>SPEND IT <span>WISELY</span></h1>
+      <div class="shop-row">${items}</div>
+      <button class="big-button" data-action="shop-leave">Sail On → ${esc(WARDENS[ui.campaign.stage].name)}</button>
+    </div>`;
+    return;
+  }
+  if (ui.screen === 'event') {
+    const ev = ui.event ?? HARBOUR_EVENTS[0];
+    const choices = ev.choices.map((c, i) =>
+      `<button class="event-choice" data-action="event-choice" data-value="${i}"><b>${i + 1}</b> ${esc(c.label)}</button>`).join('');
+    overlay.innerHTML = `<div class="panel event-panel">
+      <div class="end-glyph">${ev.glyph}</div>
+      <h1>${esc(ev.name.toUpperCase())}</h1>
+      <p class="title-sub">${esc(ev.text)}</p>
+      ${ui.eventResult ? `<p class="event-result">${esc(ui.eventResult)}</p>
+        <button class="big-button" data-action="event-leave">Sail On → ${esc(WARDENS[ui.campaign.stage].name)}</button>`
+        : `<div class="event-choices">${choices}</div>`}
+    </div>`;
+    return;
+  }
+  if (ui.screen === 'profile') {
+    const meta = ui.meta ?? {};
+    const s = meta.stats ?? { wins: 0, losses: 0, runs: 0, bestScore: 0, history: [] };
+    const history = (s.history ?? []).slice(-6).reverse().map((h) =>
+      `<div class="deck-row"><b>${esc(h.result)}</b><small>${esc(h.detail)}</small><em>${h.score}</em></div>`).join('');
+    overlay.innerHTML = `<div class="panel profile-panel">
+      <div class="title-kicker">KEEPER OF THE HARBOUR LIGHT</div>
+      <h1>YOUR <span>PROFILE</span></h1>
+      ${metaStrip(ui)}
+      <div class="end-score">
+        <div><small>WINS</small><b>${s.wins}</b></div>
+        <div><small>LOSSES</small><b>${s.losses}</b></div>
+        <div><small>RUNS</small><b>${s.runs}</b></div>
+        <div><small>BEST SCORE</small><b>${s.bestScore}</b></div>
+        <div><small>BEST DEPTH</small><b>${meta.bestEndless ?? 0}</b></div>
+      </div>
+      ${questStrip(ui)}
+      <div class="deck-list">${history || '<div class="history-empty">No runs yet — the harbour awaits.</div>'}</div>
+      <button class="big-button" data-action="close-help">Back</button>
+    </div>`;
+    return;
+  }
+  if (ui.screen === 'settings') {
+    const set = ui.meta?.settings ?? { animSpeed: 1, shake: true, colorblind: false };
+    const speeds = [0.5, 1, 2].map((v) =>
+      `<button class="diff-button${set.animSpeed === v ? ' chosen' : ''}" data-action="setting-speed" data-value="${v}">${v}×</button>`).join('');
+    overlay.innerHTML = `<div class="panel settings-panel">
+      <div class="title-kicker">TABLE SETTINGS</div>
+      <h1>SETTINGS</h1>
+      <div class="settings-grid">
+        <div><b>Animation speed</b><div class="diff-row">${speeds}</div></div>
+        <div><b>Screen shake</b><div class="diff-row">
+          <button class="diff-button${set.shake ? ' chosen' : ''}" data-action="setting-shake" data-value="on">On</button>
+          <button class="diff-button${!set.shake ? ' chosen' : ''}" data-action="setting-shake" data-value="off">Off</button></div></div>
+        <div><b>Colourblind element icons</b><p>Shapes + labels on every element chip.</p><div class="diff-row">
+          <button class="diff-button${set.colorblind ? ' chosen' : ''}" data-action="setting-cb" data-value="on">On</button>
+          <button class="diff-button${!set.colorblind ? ' chosen' : ''}" data-action="setting-cb" data-value="off">Off</button></div></div>
+      </div>
       <button class="big-button" data-action="close-help">Back</button>
     </div>`;
     return;
@@ -414,7 +605,9 @@ export function renderOverlay(match, ui) {
         <div><b class="c-star">★ Combo</b><p>Play two cards of the same element in one turn: the second strike deals +1, the third +2 (max +3). The combo meter tracks your chain.</p></div>
         <div><b class="c-thorn">◆ Statuses</b><p>Burn and poison tick at turn start through shield. Freeze steals energy, Reflect bounces damage, Charge supercharges your next strike. Cleanse wipes them.</p></div>
         <div><b class="c-star">★ Allies</b><p>Summon minions onto the board: they strike every turn, Taunt allies intercept, same-element allies gain +1 attack. Draft mode builds a 15-card deck; Endless scales forever.</p></div>
-        <div><b class="c-tide">● Campaign</b><p>Beat Mira, Kael, then Seraphel. Pick a relic first, keep your score climbing, and watch wardens enrage at low life.</p></div>
+        <div><b class="c-tide">● Campaign</b><p>Beat Mira, Kael, then Seraphel. Pick a relic and hero power first, choose shop / rest / event / elite nodes between duels, and spend gold wisely.</p></div>
+        <div><b class="c-ember">▲ Boss wardens</b><p>Mira surges with the tide every 3rd turn. Kael rages below half life. Seraphel rotates her ward twice as fast and summons Star Wisps.</p></div>
+        <div><b class="c-star">★ New keywords</b><p>Shieldwall allies carry their own shield. Siphon heals, Volatile allies explode, Twin-cast strikes twice, Fusion rewards combos, Curses clog decks.</p></div>
       </div>
       <button class="big-button" data-action="close-help">Back to the Duel</button>
       <p class="title-keys">Keys: 1–8 play · Enter end turn · D deck viewer · H help · M mute</p>
@@ -447,7 +640,12 @@ export function renderOverlay(match, ui) {
       : won
         ? match.depth !== null ? `${esc(match.foe.name)} falls at depth ${match.depth + 1}. The tide deepens — next warden, more life.` : `${esc(match.foe.name)}’s lantern gutters out in round ${match.round}. ${esc(WARDENS[match.stage + 1].intro)}`
         : `Your light sinks beneath the harbour in round ${match.round}. ${esc(match.foe.name)} keeps the tide — this time.`}</p>
+    <div class="end-dialogue">
+      <div class="dialogue-portrait element-${match.foe.element}">${portraitArt(match.foe, false)}</div>
+      <p><b>${esc(match.foe.name)}:</b> ${esc(won ? match.warden.win : match.warden.lose)}</p>
+    </div>
     ${campaignMap({ campaign: { stage: won ? match.stage + 1 : match.stage } })}
+    ${nodeMap({ campaign: { stage: won ? match.stage + 1 : match.stage } }, true)}
     <div class="end-score">
       <div><small>SCORE</small><b>${score}</b></div>
       <div><small>YOUR LIFE</small><b>${match.player.life}</b></div>
@@ -455,6 +653,7 @@ export function renderOverlay(match, ui) {
       <div><small>DAMAGE</small><b>${match.stats.damage}</b></div>
       <div><small>WARD BREAKS</small><b>${match.stats.wardBreaks}</b></div>
       <div><small>BEST COMBO</small><b>×${match.stats.maxCombo}</b></div>
+      <div><small>GOLD</small><b>🪙 ${ui.campaign?.gold ?? 0}</b></div>
     </div>
     <button class="big-button" data-action="start">${champion ? 'Climb Again' : won && match.depth !== null ? `Descend to Depth ${match.depth + 2}` : won ? `Face ${esc(WARDENS[match.stage + 1].name)}` : 'Try Again'}</button>
     <p class="title-keys">Press Enter to continue</p>

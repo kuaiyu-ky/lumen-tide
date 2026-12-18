@@ -3,7 +3,7 @@
 // relics that bend one rule, and an AI that scales with warden and difficulty.
 // Pure state transitions; rendering lives in render.js, timing in main.js.
 
-import { WARD_RING, WARDENS, beatsWard, buildDeck, buildDeckFrom, endlessWarden, shuffle } from './cards.js';
+import { CURSE_CARD, WARD_RING, WARDENS, beatsWard, buildDeck, buildDeckFrom, cardById, endlessWarden, shuffle } from './cards.js';
 
 export const MAX_LIFE = 20;
 export const MAX_SHIELD = 14;
@@ -32,7 +32,8 @@ export function createMatch(random = Math.random, opts = {}) {
   const depth = opts.depth ?? null;
   const warden = depth === null ? WARDENS[stage] : endlessWarden(depth);
   const relic = opts.relic ?? null;
-  const playerLife = MAX_LIFE + (relic?.id === 'lantern-heart' ? 4 : 0);
+  const playerLife = MAX_LIFE + (relic?.id === 'lantern-heart' ? 4 : 0) + (opts.bonusLife ?? 0);
+  const foeLife = warden.life + (opts.elite ? 6 : 0);
   const match = {
     random,
     stage,
@@ -41,6 +42,12 @@ export function createMatch(random = Math.random, opts = {}) {
     mode: opts.mode ?? 'campaign',
     difficulty: opts.difficulty ?? 'normal',
     relic,
+    heroPower: opts.heroPower ?? null,
+    heroPowerUsed: false,
+    elite: !!opts.elite,
+    blessing: !!opts.blessing,
+    foeTurns: 0,
+    bossPhase: null,
     score: opts.score ?? 0,
     round: 1,
     turn: 'player',
@@ -51,7 +58,7 @@ export function createMatch(random = Math.random, opts = {}) {
     stats: { played: 0, damage: 0, wardBreaks: 0, maxCombo: 0, healed: 0 },
     log: `${warden.name} awaits. Your move, Keeper.`,
     player: makeDuelist('You', 'Lumen Keeper', '✦', 'star', playerLife, random),
-    foe: makeDuelist(warden.name, warden.title, warden.glyph, warden.element, warden.life, random),
+    foe: makeDuelist(warden.name, warden.title, warden.glyph, warden.element, foeLife, random),
   };
   match.foe.ward = 'thorn';
   if (opts.deckIds?.length) match.player.deck = buildDeckFrom(opts.deckIds, random);
@@ -101,8 +108,15 @@ export function strikeDamage(match, side, def) {
   if (def.kind !== 'strike') return 0;
   const defender = other(match, side);
   let dmg = def.power + comboBonus(match, side, def) + match[side].charge;
+  if (def.fusion && match[side].comboElement === def.element && match[side].comboCount >= 1) dmg += def.fusion;
+  if (side === 'foe' && match.warden?.id === 'kael' && match.foe.life <= match.foe.maxLife / 2) dmg += 1;
   if (beatsWard(def.element, defender.ward)) dmg += advantageBonus(match, side);
   return dmg;
+}
+
+/** True while Kael's Ember Rage boss mechanic is active. */
+export function bossRaging(match) {
+  return match.warden?.id === 'kael' && match.foe.life > 0 && match.foe.life <= match.foe.maxLife / 2;
 }
 
 export function canAfford(duelist, def) {
@@ -187,10 +201,40 @@ export function playCard(match, side, card, { free = false } = {}) {
       defender.reflect -= bounce;
       hurt(match, actor, bounce, events, 'reflect');
     }
+    if (def.twin && defender.life > 0) {
+      const twinAdv = beatsWard(def.element, defender.ward);
+      const twinRaw = def.twin + (twinAdv ? advantageBonus(match, side) : 0);
+      const twinThrough = hurt(match, defender, twinRaw, events, 'damage', def.pierce);
+      Object.assign(events[events.length - 1], { raw: twinRaw, advantage: twinAdv, pierce: !!def.pierce, twin: true });
+      if (side === 'player') { match.stats.damage += twinThrough; match.score += twinThrough * 10; }
+      events.push({ type: 'twin', side, amount: twinThrough });
+    }
+    if (def.fusion && combo > 0) events.push({ type: 'fusion', side, amount: def.fusion });
+  }
+  if (def.kind === 'curse') {
+    hurt(match, actor, 2, events, 'curseTick', true);
+    events.push({ type: 'cursePlayed', side, amount: 2 });
+  }
+  if (def.siphon) {
+    const before = actor.life;
+    actor.life = Math.min(actor.maxLife, actor.life + def.siphon);
+    if (actor.life > before) events.push({ type: 'heal', side, amount: actor.life - before });
+    events.push({ type: 'siphon', side, amount: def.siphon });
+  }
+  if (def.curse) {
+    for (let i = 0; i < def.curse; i += 1) {
+      const at = Math.floor(match.random() * (defender.deck.length + 1));
+      defender.deck.splice(at, 0, { uid: -1000 - Math.floor(match.random() * 100000), def: CURSE_CARD });
+    }
+    events.push({ type: 'curse', side: sideOf(match, defender), amount: def.curse });
+  }
+  if (def.wallAll) {
+    for (const ally of actor.board) ally.shield = (ally.shield ?? 0) + def.wallAll;
+    events.push({ type: 'wallAll', side, amount: def.wallAll });
   }
   if (def.kind === 'summon') {
     if (actor.board.length < BOARD_LIMIT) {
-      const ally = { uid: card.uid, def, atk: def.power, hp: def.hp, maxHp: def.hp, taunt: !!def.taunt, sick: true };
+      const ally = { uid: card.uid, def, atk: def.power, hp: def.hp, maxHp: def.hp, taunt: !!def.taunt, sick: true, shield: def.shieldwall ?? 0 };
       actor.board.push(ally);
       events.push({ type: 'summon', side, amount: def.power, name: def.name });
       if (side === 'player') match.score += 15;
@@ -271,12 +315,25 @@ export function allyAttackValue(duelist, ally) {
 }
 
 function damageAlly(match, owner, ally, amount, events) {
-  ally.hp -= amount;
-  events.push({ type: 'allyHit', side: sideOf(match, owner), amount, name: ally.def.name });
+  let through = amount;
+  if (ally.shield > 0) {
+    const absorbed = Math.min(ally.shield, amount);
+    ally.shield -= absorbed;
+    through = amount - absorbed;
+    if (absorbed > 0) events.push({ type: 'allyAbsorb', side: sideOf(match, owner), amount: absorbed, name: ally.def.name });
+  }
+  ally.hp -= through;
+  events.push({ type: 'allyHit', side: sideOf(match, owner), amount: through, name: ally.def.name });
   if (ally.hp <= 0) {
     owner.board = owner.board.filter((a) => a !== ally);
     events.push({ type: 'allyDown', side: sideOf(match, owner), amount: 0, name: ally.def.name });
     if (owner === match.foe) match.score += 20;
+    if (ally.def.volatile) {
+      const victim = other(match, sideOf(match, owner));
+      hurt(match, victim, ally.def.volatile, events, 'volatile');
+      events.push({ type: 'volatile', side: sideOf(match, victim), amount: ally.def.volatile, name: ally.def.name });
+      if (victim.life <= 0) match.over = sideOf(match, owner);
+    }
   }
 }
 
@@ -313,6 +370,13 @@ export function beginTurn(match, side, { opening = false } = {}) {
   match.turn = side;
   duelist.comboElement = null;
   duelist.comboCount = 0;
+  if (side === 'player') match.heroPowerUsed = false;
+  // Seraphel's Star Court: her ward also rotates at the start of your turn.
+  if (side === 'player' && !opening && match.warden?.id === 'seraphel' && match.foe.life > 0) {
+    const next = (WARD_RING.indexOf(match.foe.ward) + 1) % WARD_RING.length;
+    match.foe.ward = WARD_RING[next];
+    events.push({ type: 'boss', side: 'foe', amount: 0, name: 'Star Court: ward rotates' });
+  }
   if (!opening) {
     if (duelist.burnTurns > 0 && duelist.burn > 0) {
       hurt(match, duelist, duelist.burn, events, 'burnTick', true);
@@ -338,10 +402,35 @@ export function beginTurn(match, side, { opening = false } = {}) {
     if (duelist.life <= 0) { match.over = sideOf(match, other(match, side)); return events; }
     if (other(match, side).life <= 0) { match.over = side; return events; }
   }
+  // Boss mechanics fire at the start of the warden's turn.
+  if (side === 'foe' && !opening && duelist.life > 0) {
+    match.foeTurns += 1;
+    if (match.warden?.id === 'mira' && match.foeTurns % 3 === 0) {
+      const before = duelist.life;
+      duelist.life = Math.min(duelist.maxLife, duelist.life + 3);
+      duelist.shield = Math.min(MAX_SHIELD, duelist.shield + 3);
+      match.bossPhase = 'TIDE SURGE';
+      events.push({ type: 'boss', side: 'foe', amount: duelist.life - before, name: 'Tide Surge: Mira heals and shields' });
+      events.push({ type: 'heal', side: 'foe', amount: duelist.life - before });
+    }
+    if (match.warden?.id === 'seraphel' && match.foeTurns % 3 === 0 && duelist.board.length < BOARD_LIMIT) {
+      const def = cardById('star-wisp');
+      duelist.board.push({ uid: -5000 - match.foeTurns, def, atk: def.power, hp: def.hp, maxHp: def.hp, taunt: false, sick: true, shield: 0 });
+      match.bossPhase = 'STAR COURT';
+      events.push({ type: 'boss', side: 'foe', amount: 0, name: 'Star Court: a Star Wisp joins Seraphel' });
+      events.push({ type: 'summon', side: 'foe', amount: def.power, name: def.name });
+    }
+    if (bossRaging(match)) {
+      match.bossPhase = 'EMBER RAGE';
+      events.push({ type: 'boss', side: 'foe', amount: 0, name: 'Ember Rage: Kael strikes harder' });
+    }
+  }
   if (side === 'player' && !opening) match.round += 1;
   duelist.energyCap = Math.min(7, 2 + match.round);
   let energy = duelist.energyCap - duelist.drained - duelist.frozen * 2;
+  if (side === 'foe' && bossRaging(match)) energy += 1;
   if (side === 'player' && match.relic?.id === 'star-compass') energy += 1;
+  if (side === 'player' && match.blessing) energy += 1;
   if (side === 'foe' && match.difficulty === 'hard') energy += 1;
   if (side === 'foe' && match.difficulty === 'easy') energy -= 1;
   duelist.energy = Math.max(0, energy);
@@ -354,6 +443,33 @@ export function beginTurn(match, side, { opening = false } = {}) {
     if (side === 'player' && match.relic?.id === 'ember-quill') draws += 1;
     drawCards(match, duelist, draws);
   }
+  return events;
+}
+
+/** Use the player's hero power (once per turn, costs energy). */
+export function useHeroPower(match) {
+  const events = [];
+  const power = match.heroPower;
+  if (!power || match.over || match.turn !== 'player' || match.heroPowerUsed) return events;
+  if (match.player.energy < power.cost) return events;
+  match.player.energy -= power.cost;
+  match.heroPowerUsed = true;
+  events.push({ type: 'heroPower', side: 'player', amount: 0, name: power.name });
+  if (power.id === 'lantern-flare') {
+    const through = hurt(match, match.foe, 2, events, 'damage');
+    match.stats.damage += through;
+    match.score += through * 10;
+  } else if (power.id === 'tide-mend') {
+    const before = match.player.life;
+    match.player.life = Math.min(match.player.maxLife, match.player.life + 3);
+    events.push({ type: 'heal', side: 'player', amount: match.player.life - before });
+  } else if (power.id === 'thorn-snare') {
+    match.foe.poison += 1;
+    match.player.shield = Math.min(MAX_SHIELD, match.player.shield + 2);
+    events.push({ type: 'poison', side: 'foe', amount: match.foe.poison });
+    events.push({ type: 'shield', side: 'player', amount: 2 });
+  }
+  if (match.foe.life <= 0) match.over = 'player';
   return events;
 }
 
@@ -394,6 +510,14 @@ export function aiCardScore(match, def) {
   if (def.kind === 'summon') score += def.power * 1.9 + def.hp * 1.1 + (def.taunt ? 3 : 0) + foe.board.length * 0.6;
   if (def.aoe) score += player.board.length * def.aoe * 1.6;
   if (def.rally) score += foe.board.length * def.rally * 1.8;
+  if (def.twin) score += def.twin * 1.8;
+  if (def.siphon) score += Math.min(def.siphon, foe.maxLife - foe.life) * 1.5;
+  if (def.curse) score += 5;
+  if (def.shieldwall) score += def.shieldwall * 0.9;
+  if (def.wallAll) score += foe.board.length * def.wallAll * 1.2;
+  if (def.volatile) score += def.volatile * 1.1;
+  if (def.fusion) score += foe.comboElement === def.element ? def.fusion * 1.6 : 1;
+  if (def.kind === 'curse') score -= 6;
   if (def.draw) score += def.draw * 2.5;
   if (def.energy) score += def.energy * 2;
   // Combo: same element as last card this turn is free damage.
@@ -411,7 +535,9 @@ export function aiCardScore(match, def) {
 
 /** The AI's next play, or null when the warden is done for the turn. */
 export function aiNextPlay(match) {
-  const playable = match.foe.hand.filter((card) => canAfford(match.foe, card.def) && !(card.def.kind === 'summon' && match.foe.board.length >= BOARD_LIMIT));
+  const playable = match.foe.hand.filter((card) => canAfford(match.foe, card.def)
+    && !(card.def.kind === 'summon' && match.foe.board.length >= BOARD_LIMIT)
+    && !(card.def.kind === 'curse' && match.foe.hand.length < HAND_LIMIT));
   if (playable.length === 0) return null;
   playable.sort((a, b) => aiCardScore(match, b.def) - aiCardScore(match, a.def));
   const best = playable[0];

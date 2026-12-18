@@ -3,7 +3,7 @@
 // state — statuses ticking, combo live, relic equipped — so the frame is
 // exactly what that moment of a game looks like, every time.
 
-import { RELICS, cardById, seededRandom } from './cards.js';
+import { HERO_POWERS, RELICS, cardById, seededRandom } from './cards.js';
 import { createMatch } from './engine.js';
 
 let shotUid = 9000;
@@ -12,39 +12,41 @@ function handOf(ids) {
 }
 
 function stagedMatch() {
-  const campaign = { stage: 1, difficulty: 'normal', relic: RELICS[1], score: 640 };
-  const match = createMatch(seededRandom(20261218), campaign);
-  match.round = 5;
+  const campaign = { stage: 1, difficulty: 'normal', relic: RELICS[1], heroPower: HERO_POWERS[0], score: 1240, gold: 145, elite: true };
+  const match = createMatch(seededRandom(20261219), campaign);
+  match.round = 6;
   match.turn = 'player';
-  match.player.life = 17;
+  match.bossPhase = 'EMBER RAGE';
+  match.player.life = 16;
   match.player.shield = 4;
   match.player.ward = 'tide';
-  match.player.energy = 5;
+  match.player.energy = 6;
   match.player.energyCap = 7;
   match.player.charge = 4;
   match.player.comboElement = 'ember';
   match.player.comboCount = 2;
-  match.player.hand = handOf(['spark-bolt', 'solar-flare', 'bloodbriar', 'astral-dragon', 'echo-of-dawn', 'guiding-star']);
-  const ally = (id, atk, hp, extra = {}) => ({ uid: (shotUid += 1), def: cardById(id), atk, hp, maxHp: cardById(id).hp, taunt: !!cardById(id).taunt, sick: false, ...extra });
-  match.player.board = [ally('flame-knight', 4, 3), ally('briar-bear', 4, 5), ally('star-wisp', 2, 2)];
-  match.foe.board = [ally('pyre-golem', 3, 6), ally('tide-serpent', 3, 2), ally('thorn-sprite', 2, 1)];
-  match.foe.life = 13;
+  match.player.hand = handOf(['twinflame', 'fusion-nova', 'curse-cinders', 'aurora-wyrm', 'siphon-roots', 'guiding-star']);
+  const ally = (id, atk, hp, extra = {}) => ({ uid: (shotUid += 1), def: cardById(id), atk, hp, maxHp: cardById(id).hp,
+    taunt: !!cardById(id).taunt, sick: false, shield: cardById(id).shieldwall ?? 0, ...extra });
+  match.player.board = [ally('harbor-bulwark', 1, 6), ally('flame-knight', 4, 3), ally('sporepod', 2, 2)];
+  match.foe.board = [ally('pyre-golem', 3, 6), ally('powder-imp', 3, 1), ally('briar-bastion', 2, 5)];
+  match.foe.life = 11;
   match.foe.shield = 2;
   match.foe.ward = 'thorn';
   match.foe.burn = 2;
   match.foe.burnTurns = 1;
   match.foe.poison = 3;
   match.foe.hand = handOf(['riptide', 'mist-veil', 'bramble-jab', 'eclipse', 'pyre-lance']);
-  match.lastPlayed = { def: cardById('cinder-fan'), by: 'player' };
-  match.lastDef = cardById('cinder-fan');
+  match.lastPlayed = { def: cardById('twin-thorns'), by: 'player' };
+  match.lastDef = cardById('twin-thorns');
   match.history = [
-    { def: cardById('venom-spore'), by: 'player', round: 4 },
-    { def: cardById('wave-crash'), by: 'foe', round: 4 },
-    { def: cardById('magma-heart'), by: 'player', round: 5 },
-    { def: cardById('cinder-fan'), by: 'player', round: 5 },
+    { def: cardById('curse-cinders'), by: 'player', round: 5 },
+    { def: cardById('wave-crash'), by: 'foe', round: 5 },
+    { def: cardById('magma-heart'), by: 'player', round: 6 },
+    { def: cardById('twin-thorns'), by: 'player', round: 6 },
   ];
-  match.stats = { played: 11, damage: 34, wardBreaks: 3, maxCombo: 3, healed: 6 };
-  match.log = 'Combo ×2! Allies hold the board; Spark Bolt breaks the Thorn ward.';
+  match.stats = { played: 14, damage: 47, wardBreaks: 4, maxCombo: 3, healed: 8 };
+  match.log = 'EMBER RAGE! Combo ×2 — Fusion Nova breaks the Thorn ward for 13.';
   return { match, campaign };
 }
 
@@ -52,7 +54,7 @@ function stagedMatch() {
 export function stageShot(name) {
   if (name === 'play') {
     const { match, campaign } = stagedMatch();
-    return { match, screen: 'play', campaign };
+    return { match, screen: 'play', campaign, bark: '“YES. Now it’s a duel!”' };
   }
   if (name === 'win') {
     const { match, campaign } = stagedMatch();
@@ -79,6 +81,6 @@ export function stageShot(name) {
     match.log = 'Phoenix Dawn ends it.';
     return { match, screen: 'loss', campaign };
   }
-  const campaign = { stage: 0, difficulty: 'normal', relic: null, score: 0 };
-  return { match: createMatch(seededRandom(20261218), campaign), screen: 'title', campaign };
+  const campaign = { stage: 1, difficulty: 'normal', relic: null, score: 1240, gold: 145 };
+  return { match: createMatch(seededRandom(20261219), campaign), screen: 'title', campaign };
 }

@@ -1,5 +1,6 @@
-// The card library of Lumen Tide: four elements, one advantage ring, 46 cards,
-// six relics and a three-warden campaign ladder. Ember burns Thorn, Thorn
+// The card library of Lumen Tide: four elements, one advantage ring, 60 cards,
+// six relics, three hero powers and a three-warden campaign ladder with boss
+// mechanics and dialogue. Ember burns Thorn, Thorn
 // drinks Tide, Tide quenches Ember; Star stands outside the ring and pierces
 // shields. Status effects (burn, poison, freeze, reflect, charge) ride on
 // top of the ward ring so every turn asks two questions at once.
@@ -123,9 +124,43 @@ export const CARD_LIBRARY = [
     text: 'Deal 3 damage. Deal 2 to every foe ally.', flavour: 'Noon, weaponised.' },
   { id: 'rally-banner', name: 'Rally Banner', element: 'star', cost: 2, kind: 'trick', power: 0, rally: 2, rarity: 'rare',
     text: 'Your allies gain +2 attack.', flavour: 'Every lantern turns toward it.' },
+
+  // ---- v4 keywords: Shieldwall, Siphon, Volatile, Twin-cast, Fusion, Curse ----
+  { id: 'powder-imp', name: 'Powder Imp', element: 'ember', cost: 1, kind: 'summon', power: 3, hp: 1, volatile: 2, rarity: 'common', tribe: 'sprite',
+    text: 'Summon a 3/1 Powder Imp. Volatile: when it falls, deal 2 to the foe.', flavour: 'Handle with tongs. Or don’t.' },
+  { id: 'twinflame', name: 'Twinflame', element: 'ember', cost: 3, kind: 'strike', power: 3, twin: 2, rarity: 'rare',
+    text: 'Twin-cast: deal 3 damage, then 2 more.', flavour: 'One flame is a candle. Two is a verdict.' },
+  { id: 'curse-cinders', name: 'Curse of Cinders', element: 'ember', cost: 2, kind: 'trick', power: 0, curse: 1, draw: 1, rarity: 'epic',
+    text: 'Shuffle a Cinder Curse into the foe’s deck. Draw a card.', flavour: 'It smoulders in their hand, not yours.' },
+  { id: 'harbor-bulwark', name: 'Harbor Bulwark', element: 'tide', cost: 3, kind: 'summon', power: 1, hp: 7, taunt: true, shieldwall: 4, rarity: 'rare', tribe: 'golem',
+    text: 'Summon a 1/7 Harbor Bulwark. Taunt. Shieldwall 4.', flavour: 'The breakwater learned to walk.' },
+  { id: 'siphon-current', name: 'Siphon Current', element: 'tide', cost: 3, kind: 'strike', power: 4, siphon: 3, rarity: 'rare',
+    text: 'Deal 4 damage. Siphon: heal 3.', flavour: 'What the tide takes, it returns — to you.' },
+  { id: 'drowned-bell', name: 'Drowned Bell', element: 'tide', cost: 2, kind: 'trick', power: 0, wallAll: 2, draw: 1, rarity: 'rare',
+    text: 'Your allies gain Shieldwall 2. Draw a card.', flavour: 'It tolls under the harbour. The harbour listens.' },
+  { id: 'sporepod', name: 'Sporepod', element: 'thorn', cost: 2, kind: 'summon', power: 2, hp: 2, volatile: 3, poison: 1, rarity: 'rare', tribe: 'sprite',
+    text: 'Summon a 2/2 Sporepod. Poison 1. Volatile 3.', flavour: 'Pop. Regret. Repeat.' },
+  { id: 'siphon-roots', name: 'Siphon Roots', element: 'thorn', cost: 3, kind: 'strike', power: 3, siphon: 3, poison: 1, rarity: 'epic',
+    text: 'Deal 3 damage. Siphon 3. Poison 1.', flavour: 'Roots drink deep and share the cup.' },
+  { id: 'briar-bastion', name: 'Briar Bastion', element: 'thorn', cost: 2, kind: 'summon', power: 2, hp: 6, taunt: true, shieldwall: 3, rarity: 'common', tribe: 'golem',
+    text: 'Summon a 2/6 Briar Bastion. Taunt. Shieldwall 3.', flavour: 'A wall that bites back.' },
+  { id: 'twin-thorns', name: 'Twin Thorns', element: 'thorn', cost: 2, kind: 'strike', power: 2, twin: 2, poison: 1, rarity: 'rare',
+    text: 'Twin-cast: deal 2 damage twice. Poison 1.', flavour: 'The second thorn is the honest one.' },
+  { id: 'fusion-nova', name: 'Fusion Nova', element: 'star', cost: 4, kind: 'strike', power: 5, fusion: 4, rarity: 'epic',
+    text: 'Deal 5 damage. Fusion: +4 if this chains a combo.', flavour: 'Two lights, one ending.' },
+  { id: 'twin-stars', name: 'Twin Stars', element: 'star', cost: 4, kind: 'strike', power: 3, twin: 3, pierce: true, rarity: 'epic',
+    text: 'Twin-cast: deal 3 damage through shield, twice.', flavour: 'They fell together. So will you.' },
+  { id: 'starlight-siphon', name: 'Starlight Siphon', element: 'star', cost: 2, kind: 'strike', power: 2, siphon: 4, draw: 1, rarity: 'rare',
+    text: 'Deal 2 damage. Siphon 4. Draw a card.', flavour: 'Borrowed light, kept.' },
+  { id: 'aurora-wyrm', name: 'Aurora Wyrm', element: 'star', cost: 6, kind: 'summon', power: 6, hp: 6, shieldwall: 4, volatile: 4, rarity: 'legend', tribe: 'beast',
+    text: 'Summon a 6/6 Aurora Wyrm. Shieldwall 4. Volatile 4.', flavour: 'The sky’s curtain, with teeth.' },
 ];
 
-const CARD_BY_ID = new Map(CARD_LIBRARY.map((card) => [card.id, card]));
+// The curse token shuffled into a deck by Curse of Cinders. Not draftable.
+export const CURSE_CARD = { id: 'cinder-curse', name: 'Cinder Curse', element: 'ember', cost: 0, kind: 'curse', power: 0, rarity: 'rare',
+  text: 'Curse: lose 2 life. Draw a card.', flavour: 'It was never your card. It is now.' };
+
+const CARD_BY_ID = new Map([...CARD_LIBRARY, CURSE_CARD].map((card) => [card.id, card]));
 
 export function cardById(id) {
   return CARD_BY_ID.get(id);
@@ -141,14 +176,69 @@ export const RELICS = [
   { id: 'void-lantern', name: 'Void Lantern', glyph: '☾', text: 'Your poison and burn tick for +1.' },
 ];
 
-// The campaign ladder: three wardens, each tougher and meaner.
+// The campaign ladder: three wardens, each with a boss mechanic and a voice.
+// Mira surges with the tide, Kael rages when wounded, Seraphel bends the
+// ward ring itself and calls star wisps to her side.
 export const WARDENS = [
   { id: 'mira', name: 'Mira', title: 'Tide Warden', glyph: '☾', element: 'tide', life: 20, ai: 1,
-    intro: 'Mira keeps the harbour light. Take it from her.' },
+    boss: 'Tide Surge — every 3rd turn Mira heals 3 and gains 3 shield.',
+    intro: 'Mira keeps the harbour light. Take it from her.',
+    story: 'The harbour bell tolls under black water. Mira rises with the tide, lantern in hand. “Keeper,” she says, “the light is not yours to carry. Yet.”',
+    taunt: '“The tide always collects, Keeper.”',
+    barks: ['“You swim well. For now.”', '“The harbour remembers every drowned light.”', '“Come deeper. The water is honest.”'],
+    hurt: '“That… stung. The tide noticed.”',
+    win: '“Take the lantern, then. Kael will burn you for it.”',
+    lose: '“Sink gently, Keeper. The harbour keeps its own.”' },
   { id: 'kael', name: 'Kael', title: 'Ember Tyrant', glyph: '▲', element: 'ember', life: 24, ai: 2,
-    intro: 'Kael burned the old lighthouse down. He kept the flame.' },
+    boss: 'Ember Rage — below half life Kael gains +1 energy and his strikes deal +1.',
+    intro: 'Kael burned the old lighthouse down. He kept the flame.',
+    story: 'Ash drifts over the ruined lighthouse. Kael stands in the wreck he made, crown of coals. “Mira’s little lantern-bearer,” he laughs. “Let’s see how you burn.”',
+    taunt: '“I burned this tower once. You’re just kindling.”',
+    barks: ['“More! The fire likes you!”', '“Ashes to ashes, Keeper!”', '“Feel that heat? That’s my regard.”'],
+    hurt: '“YES. Now it’s a duel!”',
+    win: '“Ha… take the flame. Seraphel counts stars, not mercy.”',
+    lose: '“Another lantern for my collection. Lovely.”' },
   { id: 'seraphel', name: 'Seraphel', title: 'Star Sovereign', glyph: '★', element: 'star', life: 28, ai: 3,
-    intro: 'Seraphel counts the stars and finds you wanting.' },
+    boss: 'Star Court — Seraphel’s ward rotates twice as fast and she summons a Star Wisp every 3rd turn.',
+    intro: 'Seraphel counts the stars and finds you wanting.',
+    story: 'Above the harbour the aurora opens like a curtain. Seraphel descends through it, wreathed in constellations. “Little keeper of a little light,” she says. “Kneel, or shine.”',
+    taunt: '“I have counted a thousand keepers. You are a rounding error.”',
+    barks: ['“The stars are not impressed.”', '“Shine brighter. It changes nothing.”', '“Every light ends. Yours, soon.”'],
+    hurt: '“Impossible. The court… noticed you.”',
+    win: '“Then shine, Keeper. The harbour is yours — all of it.”',
+    lose: '“As counted. As written. As ended.”' },
+];
+
+// Hero powers: pick 1 of 3 at run start; usable once per turn for 1 energy.
+export const HERO_POWERS = [
+  { id: 'lantern-flare', name: 'Lantern Flare', glyph: '✦', cost: 1, text: 'Deal 2 damage to the foe.' },
+  { id: 'tide-mend', name: 'Tide Mend', glyph: '●', cost: 1, text: 'Heal 3 life.' },
+  { id: 'thorn-snare', name: 'Thorn Snare', glyph: '◆', cost: 1, text: 'Poison the foe 1. Gain 2 shield.' },
+];
+
+// Roguelite harbour events offered at event nodes between stages.
+export const HARBOUR_EVENTS = [
+  { id: 'drowned-shrine', name: 'The Drowned Shrine', glyph: '☾',
+    text: 'A shrine glows beneath the pier. Something down there is listening.',
+    choices: [
+      { label: 'Offer 4 life — gain a random epic card', effect: 'blood-epic' },
+      { label: 'Pray — heal 6', effect: 'heal6' },
+      { label: 'Walk away — gain 30 gold', effect: 'gold30' },
+    ] },
+  { id: 'ember-gambler', name: 'The Ember Gambler', glyph: '▲',
+    text: 'A soot-stained gambler shuffles burning cards. “Double or ash, Keeper?”',
+    choices: [
+      { label: 'Bet 40 gold — win 100 or lose it', effect: 'gamble' },
+      { label: 'Buy his map — 20 gold, +2 max life', effect: 'map' },
+      { label: 'Decline — gain 15 gold', effect: 'gold15' },
+    ] },
+  { id: 'star-astrologer', name: 'The Star Astrologer', glyph: '★',
+    text: 'She reads your fate in the harbour reflections and frowns, then smiles.',
+    choices: [
+      { label: 'Accept fate — gain a random legend card', effect: 'legend' },
+      { label: 'Defy fate — heal 4, gain 40 gold', effect: 'defy' },
+      { label: 'Ask about Seraphel — +1 energy relic blessing', effect: 'blessing' },
+    ] },
 ];
 
 export const DIFFICULTIES = [
@@ -166,6 +256,7 @@ const DECK_RECIPE = [
   ['lumen-surge', 1], ['nova-shard', 2], ['astral-aegis', 1], ['eclipse', 1], ['starfall', 1],
   ['echo-of-dawn', 1], ['phoenix-dawn', 1],
   ['cinder-fox', 1], ['tide-serpent', 1], ['thorn-sprite', 1], ['star-wisp', 1], ['flame-knight', 1], ['briar-bear', 1], ['mist-oracle', 1], ['rally-banner', 1],
+  ['powder-imp', 1], ['briar-bastion', 1], ['twin-thorns', 1], ['siphon-current', 1], ['harbor-bulwark', 1], ['starlight-siphon', 1],
 ];
 
 let instanceCounter = 0;
@@ -213,6 +304,12 @@ export const KEYWORDS = {
   Pierce: 'Damage ignores shield.',
   Combo: 'Same-element cards chained in one turn deal bonus damage.',
   Ally: 'A summoned minion. It strikes each of your turns; same-element allies grant +1 attack (tribe synergy).',
+  Shieldwall: 'The ally carries its own shield that absorbs damage before its health.',
+  Siphon: 'Heal yourself for the stated amount when this card is played.',
+  Volatile: 'When this ally falls, it deals damage to the opposing hero.',
+  'Twin-cast': 'The strike hits twice; wards and shields apply to each hit.',
+  Fusion: 'Bonus damage when this card chains a same-element combo.',
+  Curse: 'A dead card shuffled into a deck. Playing it costs life.',
 };
 
 export const ACHIEVEMENTS = [
@@ -224,6 +321,12 @@ export const ACHIEVEMENTS = [
   { id: 'stage-1', name: 'Kael Falls', text: 'Defeat the Ember Tyrant' },
   { id: 'stage-2', name: 'Sovereign', text: 'Defeat Seraphel' },
   { id: 'endless-3', name: 'Deep Diver', text: 'Reach endless depth 3' },
+  { id: 'volatile', name: 'Powder Keg', text: 'A Volatile ally explodes' },
+  { id: 'curse', name: 'Hexed', text: 'Shuffle a curse into a deck' },
+  { id: 'hero-power', name: 'Lantern Lit', text: 'Use your hero power' },
+  { id: 'elite', name: 'Elite Slayer', text: 'Win an elite node duel' },
+  { id: 'shop', name: 'Harbour Regular', text: 'Buy a card at the shop' },
+  { id: 'fusion', name: 'Fusion!', text: 'Land a Fusion combo strike' },
 ];
 
 export const THEMES = [
