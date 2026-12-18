@@ -1,29 +1,36 @@
-// Lumen Tide entry point: owns the match, routes mouse and keyboard input,
-// paces Mira's turn card by card, and turns engine events into floaters,
-// shakes and chimes. Rules live in engine.js, pixels in render.js.
+// Lumen Tide entry point: owns the campaign (stage, difficulty, relic, score),
+// routes mouse and keyboard input, paces the warden's turn card by card, and
+// turns engine events into particles, floaters, banners, toasts and sound.
+// Rules live in engine.js, pixels in render.js.
 
-import { ELEMENTS, cardById } from './cards.js';
-import { aiNextPlay, beginTurn, canAfford, createMatch, playCard } from './engine.js';
-import { SAMPLE_CARDS, renderAll, shakeBar, showBanner, showFloater } from './render.js';
+import { ELEMENTS, RELICS, WARDENS, cardById, shuffle } from './cards.js';
+import { aiNextPlay, beginTurn, canAfford, createMatch, duelScore, playCard } from './engine.js';
+import { SAMPLE_CARDS, burstParticles, renderAll, shakeBar, showBanner, showFloater, showToast } from './render.js';
 import { stageShot } from './shots.js';
 import {
-  isMuted, soundCardPlayed, soundHeal, soundHit, soundLose, soundShield, soundTurn, soundWin, toggleMute,
+  isMuted, soundCardPlayed, soundHeal, soundHit, soundLose, soundRelic, soundShield,
+  soundStatus, soundTurn, soundWin, startAmbient, toggleMute,
 } from './audio.js';
 
 const params = new URLSearchParams(location.search);
 const shot = params.get('shot');
 
+let campaign = { stage: 0, difficulty: 'normal', relic: null, score: 0 };
 let match;
-let ui = { screen: 'title', busy: false, selectedUid: null, muted: false, sampleCards: [] };
-ui.sampleCards = SAMPLE_CARDS.map(cardById);
+let ui = {
+  screen: 'title', busy: false, selectedUid: null, muted: false,
+  sampleCards: SAMPLE_CARDS.map(cardById), campaign, relicChoices: [], achievements: new Set(),
+};
 
 if (shot) {
   const staged = stageShot(shot);
   match = staged.match;
+  campaign = staged.campaign;
+  ui.campaign = campaign;
   ui.screen = staged.screen;
   ui.busy = shot !== 'play';
 } else {
-  match = createMatch();
+  match = createMatch(Math.random, campaign);
 }
 
 function fitStage() {
@@ -35,34 +42,51 @@ fitStage();
 
 function render() {
   ui.muted = isMuted();
+  ui.campaign = campaign;
   renderAll(match, ui);
   const status = document.getElementById('status');
-  status.textContent = `Round ${match.round}. You ${match.player.life} life, Mira ${match.foe.life} life. ${match.log}`;
+  status.textContent = `Stage ${match.stage + 1}, round ${match.round}. You ${match.player.life} life, ${match.foe.name} ${match.foe.life} life. Score ${match.score}. ${match.log}`;
 }
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function describePlay(side, def, events) {
-  const who = side === 'player' ? 'You play' : 'Mira plays';
+  const who = side === 'player' ? 'You play' : `${match.foe.name} plays`;
   const bits = [];
   for (const event of events) {
-    if (event.type === 'damage') bits.push(event.amount > 0 ? `${event.amount} damage${event.advantage ? ' (ward break!)' : ''}${event.pierce ? ' through shield' : ''}` : 'no damage through');
-    if (event.type === 'absorb') bits.push(`${event.amount} absorbed by shield`);
+    if (event.type === 'damage') bits.push(event.amount > 0 ? `${event.amount} damage${event.advantage ? ' (ward break!)' : ''}${event.pierce ? ' through shield' : ''}${event.combo ? `, combo +${event.combo}` : ''}` : 'no damage through');
+    if (event.type === 'absorb') bits.push(`${event.amount} absorbed`);
     if (event.type === 'shield' && event.amount > 0) bits.push(`+${event.amount} shield`);
     if (event.type === 'heal' && event.amount > 0) bits.push(`heal ${event.amount}`);
+    if (event.type === 'burn') bits.push(`burn ${event.amount}`);
+    if (event.type === 'poison') bits.push(`poison ${event.amount}`);
+    if (event.type === 'freeze') bits.push('frozen');
+    if (event.type === 'reflect') bits.push(`${event.amount} reflected`);
+    if (event.type === 'charge') bits.push(`charged +${event.amount}`);
+    if (event.type === 'discard') bits.push(`${event.name} discarded`);
+    if (event.type === 'echo') bits.push('echo!');
     if (event.type === 'draw') bits.push(`draw ${event.amount}`);
     if (event.type === 'energy') bits.push(`+${event.amount} energy`);
-    if (event.type === 'drain') bits.push('foe drained');
+    if (event.type === 'drain') bits.push('drained');
   }
   return `${who} ${def.name}${bits.length ? ` — ${bits.join(', ')}.` : '.'}`;
 }
 
-function animateEvents(events) {
+function unlock(id, text) {
+  if (ui.achievements.has(id)) return;
+  ui.achievements.add(id);
+  showToast(`✦ Achievement — ${text}`);
+}
+
+function animateEvents(events, element) {
   for (const event of events) {
     if (event.type === 'damage' && event.amount > 0) {
       showFloater(event.side, `-${event.amount}`, event.advantage ? 'advantage' : 'damage');
-      shakeBar(event.side);
-      soundHit(event.advantage);
+      shakeBar(event.side, event.amount >= 8 || event.advantage);
+      burstParticles(event.side, element, event.advantage ? 42 : 24);
+      soundHit(event.advantage, event.amount >= 8);
+      if (event.side === 'foe' && event.advantage) unlock('ward-break', 'Ward Breaker: strike an open ward');
+      if (event.side === 'foe' && event.amount >= 10) unlock('big-hit', 'Tenfold: deal 10+ in one strike');
     } else if (event.type === 'absorb') {
       showFloater(event.side, `⛨ -${event.amount}`, 'absorb');
     } else if (event.type === 'shield' && event.amount > 0) {
@@ -70,7 +94,25 @@ function animateEvents(events) {
       soundShield();
     } else if (event.type === 'heal' && event.amount > 0) {
       showFloater(event.side, `♥ +${event.amount}`, 'heal');
+      burstParticles(event.side, 'heal', 16);
       soundHeal();
+    } else if (event.type === 'burn' || event.type === 'burnTick') {
+      if (event.amount > 0) { showFloater(event.side, `▲ -${event.amount}`, 'burn'); burstParticles(event.side, 'ember', 18); soundStatus('burn'); }
+    } else if (event.type === 'poison' || event.type === 'poisonTick') {
+      if (event.amount > 0) { showFloater(event.side, `◆ -${event.amount}`, 'poison'); burstParticles(event.side, 'poison', 14); soundStatus('poison'); }
+    } else if (event.type === 'freeze') {
+      showFloater(event.side, '❄ FROZEN', 'freeze');
+      burstParticles(event.side, 'tide', 20);
+      soundStatus('freeze');
+    } else if (event.type === 'combo') {
+      showFloater(event.side, `COMBO ×${event.count}`, 'combo');
+      soundStatus('combo');
+      if (event.count >= 3) unlock('combo-3', 'Triple Chain: 3 same-element cards');
+    } else if (event.type === 'reflect' && event.amount > 0) {
+      showFloater(event.side, `● -${event.amount}`, 'damage');
+      shakeBar(event.side);
+    } else if (event.type === 'charge') {
+      showFloater(event.side, `★ +${event.amount}`, 'combo');
     }
   }
 }
@@ -79,22 +121,26 @@ async function finishIfOver() {
   if (!match.over) return false;
   ui.busy = true;
   render();
-  await wait(850);
+  await wait(900);
+  campaign.score = duelScore(match);
   ui.screen = match.over === 'player' ? 'win' : 'loss';
-  if (match.over === 'player') soundWin(); else soundLose();
+  if (match.over === 'player') {
+    soundWin();
+    burstParticles('foe', 'star', 60);
+    unlock(`stage-${match.stage}`, `${match.foe.name} defeated`);
+  } else soundLose();
   render();
   return true;
 }
 
 async function playFromHand(side, card) {
   const events = playCard(match, side, card);
-  if (events.length === 0 && match.lastPlayed?.def !== card.def) return false;
   match.log = describePlay(side, card.def, events);
   soundCardPlayed(card.def.element);
   render();
-  animateEvents(events);
-  await wait(side === 'player' ? 420 : 780);
-  return true;
+  animateEvents(events, card.def.element);
+  await wait(side === 'player' ? 430 : 800);
+  return events;
 }
 
 async function playerPlays(card) {
@@ -106,63 +152,111 @@ async function playerPlays(card) {
   }
   ui.busy = true;
   ui.selectedUid = null;
+  startAmbient();
   await playFromHand('player', card);
   ui.busy = false;
   if (await finishIfOver()) return;
   render();
 }
 
-async function miraTakesTurn() {
+async function wardenTakesTurn() {
   ui.busy = true;
-  beginTurn(match, 'foe');
-  match.log = `Mira's ward turns to ${ELEMENTS[match.foe.ward].name}. She studies your ${ELEMENTS[match.player.ward].name} ward…`;
-  showBanner("MIRA'S TURN", 'foe');
+  const ticks = beginTurn(match, 'foe');
   render();
-  await wait(900);
+  animateEvents(ticks, 'ember');
+  if (await finishIfOver()) return;
+  match.log = `${match.foe.name}'s ward turns to ${ELEMENTS[match.foe.ward].name}. Your ${ELEMENTS[match.player.ward].name} ward is exposed to ${breakerOf(match.player.ward).name}…`;
+  showBanner(`${match.foe.name.toUpperCase()}'S TURN`, 'foe');
+  render();
+  await wait(920);
   let guard = 0;
-  while (!match.over && guard < 12) {
+  while (!match.over && guard < 14) {
     guard += 1;
     const card = aiNextPlay(match);
     if (!card) break;
     await playFromHand('foe', card);
-    if (match.over) break;
   }
   if (await finishIfOver()) return;
-  beginTurn(match, 'player');
-  match.log = `Round ${match.round}. Your ward turns to ${ELEMENTS[match.player.ward].name}; Mira's ${ELEMENTS[match.foe.ward].name} ward ${wardHint()}.`;
+  const playerTicks = beginTurn(match, 'player');
+  render();
+  animateEvents(playerTicks, 'poison');
+  if (await finishIfOver()) return;
+  match.log = `Round ${match.round}. Your ward: ${ELEMENTS[match.player.ward].name}. ${match.foe.name}'s ${ELEMENTS[match.foe.ward].name} ward breaks to ${breakerOf(match.foe.ward).name}.`;
   showBanner('YOUR TURN');
   soundTurn();
   ui.busy = false;
   render();
 }
 
-function wardHint() {
-  const breaker = Object.values(ELEMENTS).find((el) => el.beats === match.foe.ward);
-  return `breaks to ${breaker.name} (+2)`;
+function breakerOf(ward) {
+  return Object.values(ELEMENTS).find((el) => el.beats === ward);
 }
 
 async function endPlayerTurn() {
   if (ui.screen !== 'play' || ui.busy || match.turn !== 'player' || match.over) return;
   ui.selectedUid = null;
-  await miraTakesTurn();
+  await wardenTakesTurn();
 }
 
 function startDuel() {
-  match = createMatch();
+  match = createMatch(Math.random, campaign);
   ui.screen = 'play';
   ui.busy = false;
   ui.selectedUid = null;
-  match.log = `The duel begins. Mira's ${ELEMENTS[match.foe.ward].name} ward ${wardHint()} — strike it while it lasts.`;
-  showBanner('YOUR TURN');
+  match.log = `${WARDENS[campaign.stage].intro} ${match.foe.name}'s ${ELEMENTS[match.foe.ward].name} ward breaks to ${breakerOf(match.foe.ward).name} — strike it while it lasts.`;
+  showBanner(`${match.foe.name.toUpperCase()} · STAGE ${campaign.stage + 1}`);
   soundTurn();
+  startAmbient();
   render();
 }
 
+function offerRelics() {
+  ui.relicChoices = shuffle([...RELICS], Math.random).slice(0, 3);
+  ui.screen = 'relic';
+  render();
+}
+
+function advance() {
+  // From title / win / loss Enter or the big button.
+  if (ui.screen === 'title') {
+    if (campaign.stage === 0 && !campaign.relic) { offerRelics(); return; }
+    startDuel();
+    return;
+  }
+  if (ui.screen === 'win') {
+    if (campaign.stage >= WARDENS.length - 1) {
+      campaign = { stage: 0, difficulty: campaign.difficulty, relic: null, score: 0 };
+      ui.screen = 'title';
+      match = createMatch(Math.random, campaign);
+      render();
+      return;
+    }
+    campaign.stage += 1;
+    startDuel();
+    return;
+  }
+  if (ui.screen === 'loss') {
+    campaign.score = 0;
+    startDuel();
+  }
+}
+
 document.getElementById('stage').addEventListener('click', (event) => {
-  const action = event.target.closest('[data-action]')?.dataset.action;
-  if (action === 'start') { startDuel(); return; }
+  const button = event.target.closest('[data-action]');
+  const action = button?.dataset.action;
+  if (action === 'start') { advance(); return; }
+  if (action === 'difficulty') { campaign.difficulty = button.dataset.value; render(); return; }
+  if (action === 'relic') {
+    campaign.relic = RELICS.find((r) => r.id === button.dataset.value);
+    soundRelic();
+    showToast(`${campaign.relic.glyph} ${campaign.relic.name} claimed`);
+    startDuel();
+    return;
+  }
   if (action === 'end-turn') { endPlayerTurn(); return; }
   if (action === 'mute') { toggleMute(); render(); return; }
+  if (action === 'deck') { if (ui.screen === 'play') { ui.screen = 'deck'; render(); } return; }
+  if (action === 'close-help') { ui.screen = match.over ? (match.over === 'player' ? 'win' : 'loss') : 'play'; render(); return; }
   const cardEl = event.target.closest('.player-hand .card[data-uid]');
   if (cardEl) {
     const card = match.player.hand.find((c) => c.uid === Number(cardEl.dataset.uid));
@@ -173,16 +267,48 @@ document.getElementById('stage').addEventListener('click', (event) => {
 document.getElementById('stage').addEventListener('mouseover', (event) => {
   const cardEl = event.target.closest('.player-hand .card[data-uid]');
   const uid = cardEl ? Number(cardEl.dataset.uid) : null;
-  if (uid !== ui.selectedUid && !ui.busy) {
+  if (uid !== ui.selectedUid && !ui.busy && ui.screen === 'play') {
     ui.selectedUid = uid;
     render();
   }
 });
 
+// Holographic tilt follows the pointer over hand cards.
+document.getElementById('stage').addEventListener('pointermove', (event) => {
+  const cardEl = event.target.closest?.('.player-hand .card.tilt');
+  if (!cardEl) return;
+  const rect = cardEl.getBoundingClientRect();
+  const x = (event.clientX - rect.left) / rect.width - 0.5;
+  const y = (event.clientY - rect.top) / rect.height - 0.5;
+  cardEl.style.setProperty('--tilt-x', `${(-y * 10).toFixed(1)}deg`);
+  cardEl.style.setProperty('--tilt-y', `${(x * 12).toFixed(1)}deg`);
+  cardEl.style.setProperty('--shine-x', `${((x + 0.5) * 100).toFixed(0)}%`);
+});
+
 addEventListener('keydown', (event) => {
-  if (event.key === 'm' || event.key === 'M') { toggleMute(); render(); return; }
+  const key = event.key.toLowerCase();
+  if (key === 'm') { toggleMute(); render(); return; }
+  if (key === 'h') {
+    ui.screen = ui.screen === 'help' ? 'play' : 'help';
+    render();
+    return;
+  }
+  if (key === 'd' && (ui.screen === 'play' || ui.screen === 'deck')) {
+    ui.screen = ui.screen === 'deck' ? 'play' : 'deck';
+    render();
+    return;
+  }
+  if (ui.screen === 'relic') {
+    const index = Number(event.key) - 1;
+    if (index >= 0 && index < ui.relicChoices.length) {
+      campaign.relic = ui.relicChoices[index];
+      soundRelic();
+      startDuel();
+    }
+    return;
+  }
   if (ui.screen !== 'play') {
-    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); startDuel(); }
+    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); advance(); }
     return;
   }
   if (event.key === 'Enter') { event.preventDefault(); endPlayerTurn(); return; }

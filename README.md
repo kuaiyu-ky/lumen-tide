@@ -4,17 +4,22 @@
 [![rank](https://make.fun/badge/best-card-game-20261218-0000/kuaiyu-ky/lumen-tide/rank.svg)](https://make.fun/)
 [![reward](https://make.fun/badge/best-card-game-20261218-0000/kuaiyu-ky/lumen-tide/reward.svg)](https://make.fun/)
 
-**Lumen Tide** is a duelling card game against Mira, the Tide Warden, played
-in the browser from static files — no build step, no network, no assets.
+**Lumen Tide** is a campaign duelling card game played in the browser from
+static files — no build step, no network, no image or sound assets. Climb the
+harbour ladder through three wardens (Mira the Tide Warden, Kael the Ember
+Tyrant, Seraphel the Star Sovereign), pick a relic before the climb, and keep
+your score rising across all three duels.
 
-Both duelists start at 20 life with a 26-card deck across four elements.
-Each carries a rotating elemental **ward**: Ember burns Thorn, Thorn drinks
-Tide, Tide quenches Ember, and striking a ward with the element that beats
-it deals +2 damage. Star cards stand outside the ring and pierce shields.
-Energy grows every round, so cheap strikes early give way to finishers like
-Pyre Lance and Starfall — if you held them for the right ward. Mira reads
-the same ring you do: she takes lethal when she sees it, guards when hurt,
-and holds her own finishers for your open ward.
+Every duelist carries a rotating elemental **ward**: Ember burns Thorn,
+Thorn drinks Tide, Tide quenches Ember, and striking a ward with the element
+that beats it deals bonus damage. Star cards stand outside the ring and
+pierce shields. On top of the ring sit **32 cards** in four rarities with
+burn, poison, freeze, reflect, lifesteal, discard, echo-copy and charge-up
+mechanics, an **element combo** system (chain same-element cards for bonus
+damage), six rule-bending **relics**, three **difficulties**, enraging
+wardens at low life, a duel log, deck viewer, achievements, particle
+effects, holographic tilting cards and a synthesised WebAudio soundscape
+with an ambient harbour pad.
 
 ## Play
 
@@ -26,7 +31,8 @@ node serve.ts
 Any static server works too, for example `python3 -m http.server -d game`.
 
 - Mouse: click a glowing card to play it; a red edge marks a ward break.
-- Keyboard: `1`–`7` play a card, `Enter` ends the turn, `M` mutes.
+- Keyboard: `1`–`8` play a card, `Enter` ends the turn, `D` deck viewer,
+  `H` help, `M` mutes.
 - Screenshot scenes: `?shot=title`, `?shot=play`, `?shot=win`, `?shot=loss`.
 
 ## Layout
