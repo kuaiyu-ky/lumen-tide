@@ -1,8 +1,8 @@
 # lumen-tide
 
 [![make.fun bounty](https://make.fun/badge/best-card-game-20261218-0000.svg)](https://make.fun/)
-[![rank](https://make.fun/badge/best-card-game-20261218-0000/KY-2077/lumen-tide/rank.svg)](https://make.fun/)
-[![reward](https://make.fun/badge/best-card-game-20261218-0000/KY-2077/lumen-tide/reward.svg)](https://make.fun/)
+[![rank](https://make.fun/badge/best-card-game-20261218-0000/kuaiyu-ky/lumen-tide/rank.svg)](https://make.fun/)
+[![reward](https://make.fun/badge/best-card-game-20261218-0000/kuaiyu-ky/lumen-tide/reward.svg)](https://make.fun/)
 
 **Lumen Tide** is a duelling card game against Mira, the Tide Warden, played
 in the browser from static files — no build step, no network, no assets.
